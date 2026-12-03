@@ -739,16 +739,23 @@ jobs:
           print("\n".join(lines[index:]).strip())
           PY
 
-            # Where this repository publishes, from its own registry entry in kirjorjos/ci: `gh`
-            # today, `cf` and `modrinth` once those are wired. A target the array omits runs
-            # nothing, so adding one is a registry change rather than an edit here.
+            # Where this repository publishes, from its own entry in kirjorjos/ci: one
+            # `release/<target>` check type per destination - `release/gh` today, `release/cf` and
+            # `release/modrinth` once those are wired. A target no type names runs nothing, so adding
+            # one is a product-list change rather than an edit here; the type also decides whether
+            # this workflow is installed at all.
+            content=""
+            for product in appimages mc-mods-version-branches mc-mods-stonecutter; do
+              content+=$(gh api "repos/kirjorjos/ci/contents/$product/consumers.jsonl" \
+                --jq .content | tr -d '\n' | base64 -d)$'\n'
+            done
             mapfile -t TARGETS < <(
-              gh api "repos/kirjorjos/ci/contents/consumers.jsonl" --jq .content \
-                | tr -d '\n' | base64 -d \
-                | jq -r --arg repo "$REPO" 'select(.repo == $repo) | .release[]?'
+              jq -r --arg repo "$REPO" \
+                'select(.repo == $repo) | .types[]? | select(startswith("release/")) | split("/")[1]' \
+                <<<"$content"
             )
             if (( ${#TARGETS[@]} == 0 )); then
-              echo "::error::$REPO lists no release targets in kirjorjos/ci consumers.jsonl"
+              echo "::error::$REPO lists no release/* type in kirjorjos/ci"
               exit 1
             fi
 
