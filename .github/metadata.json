@@ -3,6 +3,9 @@
   "build": {
     "jdk": 17
   },
+  "setup": [
+    "sudo apt-get update && sudo apt-get install -y libgl1-mesa-dri libglx-mesa0 libgl1 libglu1-mesa mesa-utils x11-xserver-utils"
+  ],
   "release": {
     "prefix": "RegistryExtractor-",
     "nameFormat": "{loader}-{mc}-{version}{deobf}.jar",
