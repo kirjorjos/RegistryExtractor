@@ -1,0 +1,22 @@
+{
+  "entries": [
+    {
+      "compare": "development",
+      "enqueued_at": "2026-12-23T21:03:04Z",
+      "fork": false,
+      "head_repo": "kirjorjos/RegistryExtractor",
+      "id": "e-1",
+      "kind": "pr",
+      "overtaken": 0,
+      "pr": "40",
+      "seq": 1,
+      "sha": "6852f6abd08d4b0484cde729dcd6092c520fd0e7",
+      "target": "development",
+      "tier": 0
+    }
+  ],
+  "holder": null,
+  "last_runs": {},
+  "mc": "unversioned",
+  "seq": 1
+}
