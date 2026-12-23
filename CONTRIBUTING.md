@@ -2,21 +2,27 @@
 
 ## Branches
 
-Work happens on `<version>/development-issue-<n>`, where `<n>` is the issue the branch addresses and
-`<version>` is the Minecraft version line it targets (`1.19.2`, `1.18.2`, …).
+One Stonecutter tree builds every node, so there is no longer a branch per Minecraft version:
+`development` carries the tree (`versions.json` lists every version-loader node) and a release is a
+`v<version>` tag on it. The version lives in `gradle.properties` (`minecheck.version`), and every jar
+in a release is built from that one commit.
 
-A pull request into `<version>/development` must come from `<version>/development-issue-<n>` of the
-same version; the branch grammar is checked, not just convention. `<version>/main` is release-only
-and accepts only the release workflow's own pull request.
+Work happens on `development-issue-<n>`, where `<n>` is the issue the branch addresses. A branch
+that closes several issues names them all, separated by `+`: `development-issue-42+57`. The branch
+name is gated: a pull request into `development` whose source does not name an issue is closed by
+the rules check. The matrix runs the union of every named issue's **Affected Minecraft versions**,
+deduplicated, and the merge records `Fixed in` on each of them.
 
-A branch that matches neither is a plain contribution target: tests run, but the checks are not
-required, and nothing is closed for its shape.
+The `<version>/development` and `<version>/main` lines belong to 3.x, which shipped one Minecraft
+version per branch. They are frozen — a fix goes to `development` and reaches every node at once.
 
 ## Issues
 
 The issue form's **Affected Minecraft versions** field is validated against the versions that have a
 `development` branch. An issue naming a version that does not exist is closed automatically — open a
-new one naming a supported version rather than editing it back.
+new one naming a supported version rather than editing it back. `all` is accepted and means every
+version the tree has a node for: the issue is labelled with all of them, and its pull request runs
+the whole matrix.
 
 ## Pull requests
 
@@ -37,3 +43,8 @@ new one naming a supported version rather than editing it back.
 A pixel change is a deliberate change: the pull request gets a comment naming every capture that
 moved, and the regenerated baselines land in the post-merge chore commit. Do not hand-edit
 `tests/baselines/` in a feature branch.
+
+A node declares its screenshots by vendoring `screenshots-client.lua`; it does not declare a baseline
+tree. A loader that has never had one still runs the suite: with nothing committed, every capture is
+reported as an addition, and the post-merge chore writes the whole set — that write is the first
+baseline commit the loader gets.
