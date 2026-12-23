@@ -10,13 +10,9 @@ val mcVersion: String = property("minecraft_version") as String
 val nodeName = "$mcVersion-forge"
 val nodeDir = layout.projectDirectory.dir("versions/$nodeName")
 
-// The release workflow bumps the literal version in build.gradle.kts; mirror it on the root.
-val declaredVersion =
-  Regex("^\\s*version\\s*=\\s*\"([^\"]+)\"", RegexOption.MULTILINE)
-    .find(layout.projectDirectory.file("build.gradle.kts").asFile.readText())
-    ?.groupValues?.get(1)
-    ?: error("build.gradle.kts declares no version")
-version = declaredVersion
+// One source for the mod version: the release workflow bumps `minecheck.version` in
+// gradle.properties, and the root and every node read it here.
+version = property("minecheck.version") as String
 
 group = "com.kirjorjos.registry-extractor"
 

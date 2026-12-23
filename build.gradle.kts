@@ -6,7 +6,7 @@ plugins {
 java { toolchain { languageVersion.set(JavaLanguageVersion.of(17)) } }
 
 group = "com.kirjorjos.registry-extractor"
-version = "0.2.0"
+version = property("minecheck.version") as String
 
 val mcVersion = stonecutter.current.version
 
@@ -91,5 +91,13 @@ val productionJar =
       archiveClassifier.set("")
     }
   }
+
+// The shared release template builds `:node:productionJar` and `:node:shadowJar`; this project's
+// loadable jars are `productionJar` and the deobf `jar`, so expose the expected name as an alias.
+tasks.register("shadowJar") {
+  group = "build"
+  description = "Alias for the deobf jar the release stages"
+  dependsOn(tasks.jar)
+}
 
 tasks.named("assemble") { dependsOn(productionJar) }
