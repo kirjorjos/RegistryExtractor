@@ -5,6 +5,7 @@
   },
   "release": {
     "prefix": "RegistryExtractor-",
+    "nameFormat": "{loader}-{mc}-{version}{deobf}.jar",
     "variants": ["", "-deobf"],
     "artifactsDir": "build/artifacts",
     "docs": false
