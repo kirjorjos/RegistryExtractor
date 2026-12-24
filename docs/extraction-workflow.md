@@ -9,16 +9,16 @@ copy should not need a local Prism instance.
 It is a tool, not a check. It only runs on `workflow_dispatch`, nothing in CI validates it, and it is
 repo-owned: `kirjorjos/ci` syncs the checks a pull request runs and has no template for this.
 
-The workflow lives on every `<version>/development` branch, and `1.19.2/v0.1.0` put it on
-`1.19.2/main` as well, so the Actions sidebar lists it for the default branch and "Run workflow"
-needs no branch switching to appear. A dispatch still runs the copy on the branch you pick, so the
-branch selector decides which line's extractor, harness and mods are used.
+The workflow lives on the single Stonecutter tree's `development` and `main` branches, so the Actions
+sidebar lists it for the default branch and "Run workflow" needs no branch switching to appear. A
+dispatch still runs the copy on the branch you pick, so the branch selector decides which tree's
+extractor, harness and mods are used.
 
 ## Inputs
 
 | Input | Default | Meaning |
 |---|---|---|
-| `minecraft_version` | this branch | Which line to extract for. Empty uses the dispatched branch; naming another checks out `<version>/development`, and a line with no such branch fails. |
+| `minecraft_version` | this tree | Which version to extract for. Empty uses this tree's `minecraft_version`; a named version must be a node in `versions.json` and match the active build. |
 | `mods` | `all` | `all` (the whole suite), `vanilla` (the extractor alone), or a comma-separated subset — see below |
 | `locale` | — | Empty keeps today's single extraction. `all` resolves the eleven docs locales, or name a comma-separated list of docs codes (`cs_CZ,fr_FR`) — see [Locales](#locales-and-the-artifact-format) |
 | `mode` | `artifact` | `artifact` uploads the file; `commit` writes it into the target repository |
@@ -37,7 +37,7 @@ not an Integrated mod this repository knows fails the run instead of extracting 
 
 CyclopsCore and CommonCapabilities are libraries rather than suite members, and every Integrated mod
 declares them, so `fetch-mods.sh` adds them whenever the selection is not vanilla. Versions are the newest
-build each CyclopsMC package publishes for this branch's Minecraft: the point is what the mods say today.
+build each CyclopsMC package publishes for this tree's Minecraft: the point is what the mods say today.
 `mods.txt` in the artifact records the versions the run actually loaded, so a regeneration can be traced
 back to them.
 

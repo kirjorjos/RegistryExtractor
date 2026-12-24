@@ -13,14 +13,12 @@
 // Inputs (all optional):
 //   -Pextractor.dir             directory the run wrote into (default src/forge/mod/run/client)
 //   -Pextractor.expectedVersion Minecraft the suite ran (default: gradle.properties minecraft_version)
-//   -Pextractor.golden          golden extraction (default tests/golden/extractor-test.json.gz)
+//   -Pextractor.golden          golden extraction (default tests/golden/extractor-test.json)
 //   -Pextractor.updateGolden    rewrite the golden from this run instead of comparing
 
 import groovy.json.JsonSlurper
 
 import java.security.MessageDigest
-import java.util.zip.GZIPInputStream
-import java.util.zip.GZIPOutputStream
 
 if (tasks.findByName('validateExtractorOutput') == null) {
     tasks.register('validateExtractorOutput') {
@@ -45,7 +43,7 @@ if (tasks.findByName('validateExtractorOutput') == null) {
                 )
             }
             def goldenFile = new File(
-                (findProperty('extractor.golden') ?: new File(rootDir, 'tests/golden/extractor-test.json.gz').path)
+                (findProperty('extractor.golden') ?: new File(rootDir, 'tests/golden/extractor-test.json').path)
                     .toString()
             ).absoluteFile
             def updateGolden = findProperty('extractor.updateGolden') != null
@@ -356,19 +354,14 @@ if (tasks.findByName('validateExtractorOutput') == null) {
             def text = mainFile.getText('UTF-8')
             if (updateGolden) {
                 goldenFile.parentFile.mkdirs()
-                new GZIPOutputStream(new FileOutputStream(goldenFile)).withCloseable { stream ->
-                    stream.write(text.getBytes('UTF-8'))
-                }
+                goldenFile.setText(text, 'UTF-8')
                 println "  wrote ${goldenFile} (${text.length()} bytes)"
                 println '  review the diff before committing it'
             } else if (!goldenFile.isFile()) {
                 check(false, 'a golden extraction is committed',
                       "missing: ${goldenFile} — accept one with -Pextractor.updateGolden")
             } else {
-                def goldenText = new GZIPInputStream(new FileInputStream(goldenFile)).withCloseable { stream ->
-                    stream.getText('UTF-8')
-                }
-                def golden = new JsonSlurper().parseText(goldenText)
+                def golden = new JsonSlurper().parseText(goldenFile.getText('UTF-8'))
                 check((golden.metadata ?: [:]).gameVersion == expectedVersion,
                       'the golden belongs to this Minecraft version',
                       "golden is ${(golden.metadata ?: [:]).gameVersion.inspect()}, run is ${expectedVersion}")
