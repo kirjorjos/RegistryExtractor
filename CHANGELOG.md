@@ -20,8 +20,5 @@ Suggested shape, delete what you do not use:
 -
 -->
 
-## Added
-
-- Per-locale extraction: one run emits an artifact per docs locale code, resolved in-process from the
-  loaded mods' packaged lang files, with entries a mod does not translate marked instead of falling
-  back to English.
+## Changed
+- Build the mod as a single-node Stonecutter tree (`1.19.2-forge`) and run the Minecheck suite in GitHub Actions.

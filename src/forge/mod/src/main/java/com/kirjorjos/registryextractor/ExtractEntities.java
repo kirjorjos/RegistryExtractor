@@ -20,6 +20,9 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraftforge.common.IForgeShearable;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 public class ExtractEntities {
 	public static JsonObject extractEntities(Entity player) {
@@ -138,11 +141,15 @@ public class ExtractEntities {
 						shearable = true;
 					}
 					if (entity instanceof Animal animal) {
+						List<String> breedable = new ArrayList<>();
 						for (Item item : ForgeRegistries.ITEMS) {
 							if (animal.isFood(new ItemStack(item))) {
-								breedableList.add(ForgeRegistries.ITEMS.getKey(item).toString());
+								breedable.add(ForgeRegistries.ITEMS.getKey(item).toString());
 							}
 						}
+						// Keep the list independent of registry iteration order.
+						Collections.sort(breedable);
+						breedable.forEach(breedableList::add);
 					}
 					// Discard the entity immediately
 					entity.discard();
