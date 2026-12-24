@@ -19,6 +19,3 @@ Suggested shape, delete what you do not use:
 ## Fixed
 -
 -->
-
-## Changed
-- Build the mod as a single-node Stonecutter tree (`1.19.2-forge`) and run the Minecheck suite in GitHub Actions.
