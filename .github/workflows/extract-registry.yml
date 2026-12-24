@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       minecraft_version:
-        description: "Minecraft line to extract for: empty means this branch's, otherwise <version>/development is used."
+        description: "Minecraft version to extract for: empty means this tree's active version; otherwise it must be a node in versions.json and match the active build."
         required: false
         default: ""
       mods:
@@ -67,7 +67,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Use the requested Minecraft line
+      - name: Use the requested Minecraft version
         id: mc
         env:
           REQUESTED: ${{ inputs.minecraft_version }}
@@ -76,24 +76,21 @@ jobs:
           declared="$(sed -n 's/^minecraft_version *= *\([^[:space:]]*\).*/\1/p' gradle.properties | head -1)"
           version="${REQUESTED:-$declared}"
           if [ -z "$version" ]; then
-            echo "::error::no minecraft_version input and this branch's gradle.properties declares none"
+            echo "::error::no minecraft_version input and this tree's gradle.properties declares none"
             exit 1
           fi
 
-          # One branch per Minecraft line, so asking for another line means reading that branch:
-          # its extractor, its harness pin and its mods are the ones that belong to the version.
+          # One Stonecutter tree carries every version at once; the requested version has to be
+          # a node in versions.json, and this tree's active build supplies the extractor and mods.
+          if ! jq -e --arg v "$version" \
+              '.versions[]? | split(":") | select(length >= 2 and .[1] == $v) | length > 0' \
+              versions.json > /dev/null; then
+            echo "::error::versions.json has no node for Minecraft $version"
+            exit 1
+          fi
           if [ "$version" != "$declared" ]; then
-            if ! git ls-remote --exit-code --heads origin "${version}/development" > /dev/null; then
-              echo "::error::no ${version}/development branch, so ${version} cannot be extracted for"
-              exit 1
-            fi
-            git fetch --quiet --depth 1 origin "${version}/development"
-            git checkout --quiet -B "extraction-${version}" FETCH_HEAD
-            declared="$(sed -n 's/^minecraft_version *= *\([^[:space:]]*\).*/\1/p' gradle.properties | head -1)"
-            if [ "$declared" != "$version" ]; then
-              echo "::error::${version}/development declares minecraft_version ${declared:-nothing}"
-              exit 1
-            fi
+            echo "::error::this tree declares minecraft_version $declared; checkout a tree built for $version"
+            exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "extracting for Minecraft $version from $(git rev-parse --abbrev-ref HEAD)"

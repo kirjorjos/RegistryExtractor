@@ -128,13 +128,18 @@ fi
 echo "task      : $TASK   run dir: $RUN_DIR"
 
 # ---------------------------------------------------------------- 1. build the extractor
-# unimined lays the loader out as `src/<loader>/mod`, the same path the shared CI assumes.
-MODULE_DIR="$ROOT/src/$LOADER/mod"
-if [ ! -d "$MODULE_DIR" ]; then
-    echo "error: this checkout has no $LOADER module ($MODULE_DIR)" >&2
+# Stonecutter builds each loader under versions/<mc>-<loader>; older branches kept it at
+# `src/<loader>/mod`, the path the shared CI uploads reports from.
+if [ -f "$ROOT/stonecutter.gradle.kts" ]; then
+    MODULE_DIR="$ROOT/versions/${EXPECTED_VERSION}-${LOADER}"
+    BUILD_TASKS=":${EXPECTED_VERSION}-${LOADER}:build"
+elif [ -d "$ROOT/src/$LOADER/mod" ]; then
+    MODULE_DIR="$ROOT/src/$LOADER/mod"
+    BUILD_TASKS=":${LOADER}-mod:build"
+else
+    echo "error: this checkout has no $LOADER module ($ROOT/src/$LOADER/mod)" >&2
     exit 1
 fi
-BUILD_TASKS=":${LOADER}-mod:build"
 
 # A caller that already built the jar (a Gradle task that owns the build) passes it in: a nested
 # `./gradlew` against the same project would contend for the locks of the invocation that started it.
