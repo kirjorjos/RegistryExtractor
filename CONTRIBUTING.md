@@ -4,8 +4,10 @@
 
 One Stonecutter tree builds every node, so there is no longer a branch per Minecraft version:
 `development` carries the tree (`versions.json` lists every version-loader node) and a release is a
-`v<version>` tag on it. The version lives in `gradle.properties` (`minecheck.version`), and every jar
-in a release is built from that one commit.
+`v<version>` tag on it. The consumer's own release version lives in `gradle.properties` as
+`{reponame}.version`, where `{reponame}` is the repository name lowercased (for example
+`globalcontrols.version` for `kirjorjos/GlobalControls`). That is separate from `minecheck_version`,
+which pins the Minecheck Gradle plugin/tool. Every jar in a release is built from that one commit.
 
 Work happens on `development-issue-<n>`, where `<n>` is the issue the branch addresses. A branch
 that closes several issues names them all, separated by `+`: `development-issue-42+57`. The branch

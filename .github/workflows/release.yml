@@ -3,8 +3,9 @@
 # The release loop for a single tree: one `development`, one `main`, one mod version. A dispatch
 # reads the labels of the issues it is about to ship - `Enhancement/major`, `Bug/major`,
 # `Enhancement/minor`, `Bug/minor` - and turns them into the number (major if any is major, minor if
-# any is enhancement, patch when every one is a bug fix), then bumps `minecheck.version` in
-# `gradle.properties`, opens the `development` -> `main` promotion,
+# any is enhancement, patch when every one is a bug fix), then bumps the consumer's own
+# `{reponame}.version` (the repository name lowercased) in `gradle.properties`, opens the
+# `development` -> `main` promotion,
 # waits for the promotion's full-tree suite and merges it. Then one job per node in the tree builds
 # and stages that node's two jars, and the last job checks the staged set against `versions.json`,
 # tags `v<version>` and publishes it, and clears the pending `CHANGELOG.md` notes on `development` so
@@ -98,6 +99,7 @@ jobs:
           import time
 
           REPO = os.environ["REPO"]
+          PROPERTY = f"{REPO.rsplit('/', 1)[-1].lower()}.version"
           DRY = os.environ["DRY_RUN"] == "true"
 
           # The four labels a shipping issue carries one of, and the whole input the release number
@@ -217,7 +219,7 @@ jobs:
               text = remote_file(ref, VERSIONS_FILE)
               if not text:
                   return None
-              match = re.search(r"^minecheck\.version[ \t]*=[ \t]*(\S+)[ \t]*$", text, re.M)
+              match = re.search(rf"^{re.escape(PROPERTY)}[ \t]*=[ \t]*(\S+)[ \t]*$", text, re.M)
               return match.group(1) if match else None
 
 
@@ -382,11 +384,11 @@ jobs:
                   gh_app("api", f"repos/{REPO}/contents/{VERSIONS_FILE}?ref={DEV}").stdout
               )
               text = base64.b64decode(current["content"]).decode("utf-8")
-              found = re.search(r"^minecheck\.version[ \t]*=[ \t]*(\S+)[ \t]*$", text, re.M)
+              found = re.search(rf"^{re.escape(PROPERTY)}[ \t]*=[ \t]*(\S+)[ \t]*$", text, re.M)
               previous = found.group(1) if found else None
               updated = re.sub(
-                  r"^minecheck\.version[ \t]*=.*$",
-                  f"minecheck.version={version}",
+                  rf"^{re.escape(PROPERTY)}[ \t]*=.*$",
+                  f"{PROPERTY}={version}",
                   text,
                   count=1,
                   flags=re.M,
@@ -421,7 +423,7 @@ jobs:
 
               current = project_version(DEV)
               if not current:
-                  errors.append(f"{DEV}: could not read minecheck.version from {VERSIONS_FILE}")
+                  errors.append(f"{DEV}: could not read {PROPERTY} from {VERSIONS_FILE}")
               # The number a release increments is the one the last published tag released, not the
               # one the tree declares. `development` carries the release in flight already incremented
               # (it said 5.0.0 after v4.0.1 shipped), so bumping the declared number released 6.0.0
@@ -899,9 +901,11 @@ jobs:
         env:
           NODE: ${{ matrix.node }}
           MC: ${{ matrix.mc }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          version="$(sed -n 's/^minecheck\.version[[:space:]]*=[[:space:]]*\(.*\)$/\1/p' gradle.properties | head -1)"
+          property="$(printf '%s' "${REPO#*/}" | tr '[:upper:]' '[:lower:]').version"
+          version="$(sed -n "s/^${property//./\\.}[[:space:]]*=[[:space:]]*\\(.*\\)$/\\1/p" gradle.properties | head -1)"
           mapfile -t names < <(python3 - "$NODE" "$MC" "$version" <<'PY'
           import json
           import sys
@@ -989,9 +993,11 @@ jobs:
       - name: Verify and tag
         env:
           VERSION: ${{ steps.plan.outputs.version }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          DECLARED="$(sed -n 's/^minecheck\.version[[:space:]]*=[[:space:]]*\(.*\)$/\1/p' gradle.properties | head -1)"
+          property="$(printf '%s' "${REPO#*/}" | tr '[:upper:]' '[:lower:]').version"
+          DECLARED="$(sed -n "s/^${property//./\\.}[[:space:]]*=[[:space:]]*\\(.*\\)$/\\1/p" gradle.properties | head -1)"
           if [[ "$DECLARED" != "$VERSION" ]]; then
             echo "::error::main declares version ${DECLARED:-none} after promotion, not $VERSION; nothing was tagged or published"
             exit 1
@@ -1360,6 +1366,7 @@ jobs:
           from urllib.parse import quote
 
           REPO = os.environ["REPO"]
+          PROPERTY = f"{REPO.rsplit('/', 1)[-1].lower()}.version"
           APP = os.environ["APP_TOKEN"]
           raw_plan = os.environ.get("PLAN", "").strip()
           plan = {}
@@ -1412,7 +1419,7 @@ jobs:
               text = remote_file(ref, "gradle.properties")
               if not text:
                   return None
-              match = re.search(r"^minecheck\.version[ \t]*=[ \t]*(\S+)[ \t]*$", text, re.M)
+              match = re.search(rf"^{re.escape(PROPERTY)}[ \t]*=[ \t]*(\S+)[ \t]*$", text, re.M)
               return match.group(1) if match else None
 
 
@@ -1425,8 +1432,8 @@ jobs:
               )
               text = base64.b64decode(current["content"]).decode("utf-8")
               updated = re.sub(
-                  r"^minecheck\.version[ \t]*=.*$",
-                  f"minecheck.version={version}",
+                  rf"^{re.escape(PROPERTY)}[ \t]*=.*$",
+                  f"{PROPERTY}={version}",
                   text,
                   count=1,
                   flags=re.M,
