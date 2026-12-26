@@ -19,3 +19,7 @@ Suggested shape, delete what you do not use:
 ## Fixed
 -
 -->
+
+## Added
+- Zip exports now write mapping schema v2, with pre-rendered 64×64 inventory item icons and fluid tint colours alongside raw textures.
+- The extraction workflow accepts arbitrary locale codes, including the 30 docs-site locales.
