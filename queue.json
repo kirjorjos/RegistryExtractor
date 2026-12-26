@@ -1,5 +1,20 @@
 {
-  "entries": [],
+  "entries": [
+    {
+      "compare": "development",
+      "enqueued_at": "2026-12-26T20:39:15Z",
+      "fork": false,
+      "head_repo": "kirjorjos/RegistryExtractor",
+      "id": "e-2",
+      "kind": "pr",
+      "overtaken": 0,
+      "pr": "44",
+      "seq": 2,
+      "sha": "7efdbbb8c4a1d828df86c168d6943a432f385fc1",
+      "target": "development",
+      "tier": 0
+    }
+  ],
   "holder": null,
   "last_runs": {
     "40": {
@@ -8,5 +23,5 @@
     }
   },
   "mc": "unversioned",
-  "seq": 1
+  "seq": 2
 }
