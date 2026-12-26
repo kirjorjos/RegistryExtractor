@@ -100,17 +100,10 @@ if (tasks.findByName('validateExtractorOutput') == null) {
                 out
             }
 
-            def sha256 = { File file ->
-                def digest = MessageDigest.getInstance('SHA-256')
-                file.withInputStream { stream ->
-                    def buffer = new byte[65536]
-                    int read
-                    while ((read = stream.read(buffer)) > 0) {
-                        digest.update(buffer, 0, read)
-                    }
-                }
-                digest.digest().encodeHex().toString()
+            def sha256Bytes = { byte[] bytes ->
+                MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString()
             }
+            def sha256 = { File file -> sha256Bytes(file.bytes) }
 
             // A whole tree as `path -> scalar`, so a difference is reported where it happened.
             // Arrays stay whole: their order is part of the contract now that the extractors sort.
@@ -192,6 +185,8 @@ if (tasks.findByName('validateExtractorOutput') == null) {
                 'directory path (. -> registry.json)'      : new File(runDir, 'registry.json'),
                 'unquoted path with a space'               : new File(runDir, 'extractor-spaced file.json'),
                 'tilde expansion (~ -> user.home)'         : homeFile,
+                'zip archive (extractor-test.zip)'         : new File(runDir, 'extractor-test.zip'),
+                'locale zip (extractor-locale.zip)'        : new File(runDir, 'extractor-locale.zip'),
             ]
             produced.each { label, file -> check(file.isFile(), label, "missing: ${file}") }
 
@@ -218,6 +213,179 @@ if (tasks.findByName('validateExtractorOutput') == null) {
             // before each run, so re-running this task alone still sees what the last run wrote.
             if (homeFile.isFile()) {
                 check(homeFile.getText('UTF-8').length() > 0, 'the ~ path wrote a non-empty document')
+            }
+
+            // ------------------------------------------------------------ zip archive
+            def readZip = { File file ->
+                def contents = [:]
+                def error = null
+                try (def zip = new java.util.zip.ZipFile(file)) {
+                    def all = zip.entries()
+                    while (all.hasMoreElements()) {
+                        def entry = all.nextElement()
+                        if (!entry.isDirectory()) {
+                            def stream = zip.getInputStream(entry)
+                            try {
+                                contents[entry.name] = stream.bytes
+                            } finally {
+                                stream.close()
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    error = e.message
+                }
+                [entries: contents, error: error]
+            }
+
+            def checkZipMapping = { String label, Map zipEntries ->
+                def mapping = null
+                def mappingError = null
+                try {
+                    mapping = new JsonSlurper().parseText(
+                        new String(zipEntries['mapping.json'] ?: new byte[0], 'UTF-8'))
+                } catch (Exception e) {
+                    mappingError = e.message
+                }
+                check(mappingError == null && mapping instanceof Map,
+                      "${label} carries a parseable mapping.json", "${mappingError ?: ''}")
+                if (mapping instanceof Map) {
+                    check(mapping.schemaVersion == 2,
+                          "${label} mapping.json is schemaVersion 2", "got ${mapping.schemaVersion.inspect()}")
+                    check(mapping.items instanceof Map && mapping.fluids instanceof Map,
+                          "${label} mapping.json has items and fluids maps")
+                    def apple = (mapping.items instanceof Map) ? mapping.items['minecraft:apple'] : null
+                    check(apple instanceof Map && apple.textures instanceof List && !apple.textures.isEmpty(),
+                          "${label} mapping.json maps minecraft:apple to at least one texture")
+                    check(apple instanceof Map && apple.icon instanceof String
+                            && zipEntries.containsKey(apple.icon),
+                          "${label} mapping.json names a present icon for minecraft:apple")
+                    check(apple instanceof Map && apple.icon == 'icons/items/minecraft/apple.png',
+                          "${label} mapping.json names apple's icon under icons/items/",
+                          "got ${apple instanceof Map ? apple.icon.inspect() : '<no entry>'}")
+                    def water = (mapping.fluids instanceof Map) ? mapping.fluids['minecraft:water'] : null
+                    check(water instanceof Map && water.textures instanceof List && !water.textures.isEmpty(),
+                          "${label} mapping.json maps minecraft:water to at least one texture")
+                    check(water instanceof Map && water.tint == '#3F76E4',
+                          "${label} mapping.json gives minecraft:water its tint",
+                          "got ${water instanceof Map ? water.tint.inspect() : '<no entry>'}")
+
+                    def badEntries = []
+                    [['items', mapping.items], ['fluids', mapping.fluids]].each { section, sectionMap ->
+                        if (sectionMap instanceof Map) {
+                            sectionMap.each { ident, entry ->
+                                if (!(entry instanceof Map) || !(entry.textures instanceof List)) {
+                                    badEntries << "${ident} is not an object with a textures list"
+                                } else if (section == 'fluids' && entry.tint != null
+                                        && !(entry.tint instanceof String && entry.tint ==~ /#[0-9A-Fa-f]{6}/)) {
+                                    badEntries << "${ident}.tint=${entry.tint.inspect()} is not #RRGGBB"
+                                }
+                            }
+                        }
+                    }
+                    sweep("${label}: every mapping entry is a v2 object", badEntries)
+
+                    def declared = new TreeSet<String>()
+                    [mapping.items, mapping.fluids].each { section ->
+                        if (section instanceof Map) {
+                            section.values().each { entry ->
+                                if (entry instanceof Map) {
+                                    def icon = entry.icon
+                                    if (icon instanceof String) {
+                                        declared.add(icon)
+                                    }
+                                    if (entry.textures instanceof List) {
+                                        entry.textures.each { if (it instanceof String) declared.add(it) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    def missing = declared.findAll { !zipEntries.containsKey(it) }
+                    sweep("${label}: every texture and icon named in mapping.json exists in the zip", missing)
+                    def actual = zipEntries.keySet().findAll {
+                        it.startsWith('textures/') || it.startsWith('icons/')
+                    }.toSorted()
+                    def unreferenced = actual.findAll { !declared.contains(it) }
+                    sweep("${label}: every texture and icon in the zip is named in mapping.json", unreferenced)
+                    def textures = zipEntries.keySet().findAll { it.startsWith('textures/') }.toSorted()
+                    check(!textures.isEmpty(), "${label} carries at least one texture")
+                    def icons = zipEntries.keySet().findAll { it.startsWith('icons/items/') }.toSorted()
+                    check(!icons.isEmpty(), "${label} carries at least one item icon")
+                    def badPng = zipEntries.findAll { name, bytes ->
+                        name.endsWith('.png') &&
+                            !(bytes.length >= 8 &&
+                              bytes[0] == (byte) 0x89 && bytes[1] == (byte) 0x50 &&
+                              bytes[2] == (byte) 0x4e && bytes[3] == (byte) 0x47 &&
+                              bytes[4] == (byte) 0x0d && bytes[5] == (byte) 0x0a &&
+                              bytes[6] == (byte) 0x1a && bytes[7] == (byte) 0x0a)
+                    }.keySet().toSorted()
+                    sweep("${label}: every texture and icon entry is a PNG file", badPng)
+                    def badIcons = icons.findAll { name ->
+                        def bytes = zipEntries[name]
+                        if (bytes == null || bytes.length < 24) {
+                            return true
+                        }
+                        def width = ((bytes[16] & 0xFF) << 24) | ((bytes[17] & 0xFF) << 16) |
+                            ((bytes[18] & 0xFF) << 8) | (bytes[19] & 0xFF)
+                        def height = ((bytes[20] & 0xFF) << 24) | ((bytes[21] & 0xFF) << 16) |
+                            ((bytes[22] & 0xFF) << 8) | (bytes[23] & 0xFF)
+                        width != 64 || height != 64
+                    }
+                    sweep("${label}: every item icon is 64x64", badIcons)
+                }
+            }
+
+            println ''
+            println 'Zip export (extractor-test.zip)'
+            def zipFile = produced['zip archive (extractor-test.zip)']
+            if (zipFile.isFile()) {
+                def zip = readZip(zipFile)
+                check(zip.error == null, 'extractor-test.zip is a valid zip', "${zip.error ?: ''}")
+                if (zip.error == null) {
+                    def zipEntries = zip.entries
+                    def zipMain = zipEntries['registry.json']
+                    check(zipMain != null, 'the zip carries registry.json')
+                    check(zipMain != null && sha256Bytes(zipMain) == sha256(mainFile),
+                          'registry.json in the zip matches the plain extraction byte for byte')
+                    checkZipMapping('extractor-test.zip', zipEntries)
+                }
+            }
+
+            println ''
+            println 'Locale zip export (extractor-locale.zip)'
+            def localeZipFile = produced['locale zip (extractor-locale.zip)']
+            if (localeZipFile.isFile()) {
+                def zip = readZip(localeZipFile)
+                check(zip.error == null, 'extractor-locale.zip is a valid zip', "${zip.error ?: ''}")
+                if (zip.error == null) {
+                    def zipEntries = zip.entries
+                    def localeMain = zipEntries['registry-fr_FR.json']
+                    check(localeMain != null, 'the locale zip carries registry-fr_FR.json')
+                    check(!zipEntries.containsKey('registry.json'),
+                          'the locale zip replaces registry.json with its locale member')
+                    if (localeMain != null) {
+                        def localeDoc = null
+                        def parseError = null
+                        try {
+                            localeDoc = new JsonSlurper().parseText(new String(localeMain, 'UTF-8'))
+                        } catch (Exception e) {
+                            parseError = e.message
+                        }
+                        check(parseError == null && localeDoc instanceof Map,
+                              'registry-fr_FR.json parses as JSON', "${parseError ?: ''}")
+                        if (localeDoc instanceof Map) {
+                            def localeMetadata = localeDoc.metadata ?: [:]
+                            check(localeMetadata.locale == 'fr_FR' && localeMetadata.minecraftLocale == 'fr_fr'
+                                    && localeMetadata.schemaVersion == '2',
+                                  'registry-fr_FR.json carries fr_FR locale metadata')
+                            def apple = ((localeDoc.items ?: [:]).minecraft ?: [:]).apple
+                            check(apple instanceof Map && apple.translated == true && apple.name instanceof String,
+                                  'registry-fr_FR.json resolved minecraft:apple in French')
+                        }
+                    }
+                    checkZipMapping('extractor-locale.zip', zipEntries)
+                }
             }
 
             def document = null
