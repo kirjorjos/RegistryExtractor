@@ -1,13 +1,6 @@
 {
   "entries": [],
-  "holder": {
-    "granted_at": "2026-12-26T21:34:34Z",
-    "id": "e-4",
-    "kind": "pr",
-    "lease_until": "2026-12-26T23:04:34Z",
-    "pr": "48",
-    "sha": "831166a51359e2c28a5caac59af9e0bbc115cf20"
-  },
+  "holder": null,
   "last_runs": {
     "40": {
       "at": "2026-12-23T21:14:52Z",
@@ -20,6 +13,10 @@
     "46": {
       "at": "2026-12-26T21:10:08Z",
       "sha": "6b2c642a79696365bea3aa0b0f53c5b685450fc2"
+    },
+    "48": {
+      "at": "2026-12-26T21:36:35Z",
+      "sha": "831166a51359e2c28a5caac59af9e0bbc115cf20"
     }
   },
   "mc": "unversioned",
