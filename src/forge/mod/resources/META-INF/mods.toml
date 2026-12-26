@@ -43,8 +43,8 @@ authors="kirjorjos" #optional
 
 # The description text for the mod (multi line!) (#mandatory)
 description='''
-A development tool that walks a running modpack's registries and writes everything it can observe about the loaded content to a single JSON file.
-Run /extract <file path> from a client in a world. Spaces in the path work without quoting, a leading ~ expands to your home directory, and a directory path gets registry.json appended.
+A development tool that walks a running modpack's registries and writes everything it can observe about the loaded content to a single JSON file, or a zip with that JSON, a v2 art mapping, 64x64 inventory item icons, raw textures and fluid tint colours.
+Run /extract <file path> from a client in a world. A path ending in .zip writes the archive; spaces in the path work without quoting, a leading ~ expands to your home directory, and a directory path gets registry.json appended.
 Not a gameplay mod: the output feeds the Unofficial Integrated Dynamics Docs and Tools project as typed game data.
 '''
 # A dependency - use the . to indicate dependency for a specific modid. Dependencies are optional.

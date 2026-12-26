@@ -10,9 +10,9 @@ val mcVersion: String = property("minecraft_version") as String
 val nodeName = "$mcVersion-forge"
 val nodeDir = layout.projectDirectory.dir("versions/$nodeName")
 
-// One source for the mod version: the release workflow bumps `minecheck.version` in
+// One source for the mod version: the release workflow bumps `registryextractor.version` in
 // gradle.properties, and the root and every node read it here.
-version = property("minecheck.version") as String
+version = property("registryextractor.version") as String
 
 group = "com.kirjorjos.registry-extractor"
 

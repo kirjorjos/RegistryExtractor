@@ -2,6 +2,7 @@ local MOD = "registry_extractor"
 local WORLD = "minecheck_world"
 local OUT_COMMAND = "extractor-test.json" -- via minecheck.runCommand
 local OUT_TYPED = "extractor-typed.json" -- via typeText + press("enter")
+local OUT_ZIP = "extractor-test.zip" -- via minecheck.runCommand (registry + mapping + textures)
 
 if minecheck.clickGui("Proceed to main menu", 0, 1) then
   minecheck.expect(minecheck.waitFor(minecheck.isOnTitleScreen, 30), "dismissed the mod-loading screen")
@@ -51,6 +52,10 @@ minecheck.log("issued: /extract extractor-spaced file.json (spaces, unquoted)")
 minecheck.runCommand("extract ~/.minecheck-extractor-home.json")
 minecheck.sleep(2)
 minecheck.log("issued: /extract ~/.minecheck-extractor-home.json")
+
+minecheck.runCommand("extract " .. OUT_ZIP)
+minecheck.sleep(3)
+minecheck.log("issued: /extract " .. OUT_ZIP)
 
 minecheck.sleep(2)
 minecheck.leaveWorld(30)

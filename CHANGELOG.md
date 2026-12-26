@@ -20,5 +20,6 @@ Suggested shape, delete what you do not use:
 -
 -->
 
-## Changed
-- Build the mod as a single-node Stonecutter tree (`1.19.2-forge`) and run the Minecheck suite in GitHub Actions.
+## Added
+- Zip exports now write mapping schema v2, with pre-rendered 64×64 inventory item icons and fluid tint colours alongside raw textures.
+- The extraction workflow accepts arbitrary locale codes, including the 30 docs-site locales.
