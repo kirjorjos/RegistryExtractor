@@ -6,7 +6,7 @@ plugins {
 java { toolchain { languageVersion.set(JavaLanguageVersion.of(17)) } }
 
 group = "com.kirjorjos.registry-extractor"
-version = property("minecheck.version") as String
+version = property("registryextractor.version") as String
 
 val mcVersion = stonecutter.current.version
 
