@@ -3,8 +3,11 @@ package com.kirjorjos.registryextractor;
 import net.minecraft.network.chat.Component;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.google.gson.JsonObject;
 import com.mojang.brigadier.CommandDispatcher;
@@ -59,11 +62,37 @@ public class ExtractCommand {
 	}
 
 	/**
-	 * Writes the extraction: one file when no locale was requested (today's shape, which the suite's
-	 * golden pins), or one suffixed file per requested locale, resolved from the loaded lang files.
+	 * Writes the extraction: one JSON file when no locale was requested (today's shape, which the
+	 * suite's golden pins), or one suffixed JSON file per requested locale, resolved from the loaded
+	 * lang files. A {@code .zip} output path instead writes an archive carrying the same registry
+	 * JSON, a v2 mapping of item/fluid art, inventory-rendered item icons, the raw textures and
+	 * fluid tint colours.
 	 */
 	private static int write(CommandSourceStack source, String args, JsonObject root) {
 		List<String> locales = LocaleExtraction.requested();
+		Path resolved = JSONWriter.resolve(args);
+		if (JSONWriter.isZip(resolved)) {
+			try {
+				Map<String, byte[]> jsonFiles = new LinkedHashMap<>();
+				if (locales.isEmpty()) {
+					jsonFiles.put("registry.json", JSONWriter.toJson(root).getBytes(StandardCharsets.UTF_8));
+				} else {
+					for (String locale : locales) {
+						String name = JSONWriter.localeName("registry.json", locale);
+						jsonFiles.put(name, JSONWriter.toJson(LocaleExtraction.forLocale(root, locale))
+								.getBytes(StandardCharsets.UTF_8));
+					}
+				}
+				TextureExport.Archive archive = TextureExport.capture(root);
+				TextureExport.writeZip(resolved, jsonFiles, archive);
+				source.sendSuccess(Component.literal("Wrote zip to: " + resolved), true);
+				return 1;
+			} catch (IOException e) {
+				source.sendFailure(Component.literal("Failed to write zip to \"" + args + "\""));
+				return 0;
+			}
+		}
+
 		if (locales.isEmpty()) {
 			try {
 				String path = JSONWriter.write(args, root);
@@ -75,7 +104,6 @@ public class ExtractCommand {
 			}
 		}
 
-		Path resolved = JSONWriter.resolve(args);
 		int written = 0;
 		for (String locale : locales) {
 			Path target = JSONWriter.localePath(resolved, locale);
@@ -104,7 +132,7 @@ public class ExtractCommand {
 						)
 						.executes(context -> {
 							context.getSource().sendFailure(
-									Component.literal("Usage: /extract <file path>")
+									Component.literal("Usage: /extract <file path or .zip>")
 							);
 							return 0;
 						})

@@ -20,7 +20,8 @@ extractor, harness and mods are used.
 |---|---|---|
 | `minecraft_version` | this tree | Which version to extract for. Empty uses this tree's `minecraft_version`; a named version must be a node in `versions.json` and match the active build. |
 | `mods` | `all` | `all` (the whole suite), `vanilla` (the extractor alone), or a comma-separated subset — see below |
-| `locale` | — | Empty keeps today's single extraction. `all` resolves the eleven docs locales, or name a comma-separated list of docs codes (`cs_CZ,fr_FR`) — see [Locales](#locales-and-the-artifact-format) |
+| `locale` | — | Empty keeps today's single extraction. `all` resolves the thirty site locales, or name a comma-separated list of language codes (`cs_CZ,fr_FR`, or any code the loaded mods ship) — see [Locales](#locales-and-the-artifact-format) |
+| `output_file` | `extractor-registry.json` | File the extraction writes in the run dir. End it in `.zip` to package the registry JSON with `mapping.json`, item icons and the item/fluid textures — see [Zip export](#zip-export-and-textures) |
 | `mode` | `artifact` | `artifact` uploads the file; `commit` writes it into the target repository |
 | `output_path` | — | Required for `commit`: the file's path inside the target repository, which must already exist there |
 | `target_repo` | `kirjorjos/Unofficial-Integrated-Dynamics-Docs-and-Tools` | `owner/name` a commit writes to |
@@ -55,11 +56,13 @@ puts them on the client classpath, since a library jar in `mods/` has no mod met
 
 ## What a run produces
 
-The `registry-extraction-<minecraft>` artifact holds the JSON (`extractor-registry.json`), the resolved
-`mods.txt` and the client's `latest.log`. The upload is `if: always()`, so a failed extraction still leaves
-the log it is diagnosed from. With a `locale` input the file set is one `extractor-registry-<locale>.json`
-per locale instead, and the artifact is named `registry-extraction-<minecraft>-<locale>` (a list uses `+`
-between the codes).
+The `registry-extraction-<minecraft>` artifact holds the extraction (`extractor-registry.json`, or the
+file named by `output_file`), the resolved `mods.txt` and the client's `latest.log`. The upload
+references `output_file` explicitly and includes the run dir's JSON and zip outputs, so a custom name
+and its locale variants are not dropped just because they do not start with `extractor-`. The upload is
+`if: always()`, so a failed extraction still leaves the log it is diagnosed from. With a `locale` input
+the file set is one `extractor-registry-<locale>.json` per locale instead, and the artifact is named
+`registry-extraction-<minecraft>-<locale>` (a list uses `+` between the codes).
 
 A `mode: commit` run replaces `output_path` in `target_repo@target_ref` and pushes one commit,
 `chore: update <output_path> for Minecraft <version>`. It refuses to create the file: the rule is that this
@@ -91,9 +94,30 @@ the branch's `<version>/v<min>` tag.
 
 `run.sh` also checks the result, so a client that exits cleanly without writing the file still fails: the
 file has to exist and, when `jq` is available, carry the `metadata`/`items`/`blocks`/`fluids`/`entities`
-roots. A `mods/` folder is shared between runs, so the previous run's mod set is removed before the new
-jars are copied in. A locale run is checked per locale, as described under [What the run
-checks](#what-the-run-checks).
+roots. A `.zip` run is checked for schema-v2 `mapping.json`, mapped textures, 64×64 item icons and PNG
+signatures, and for its `registry.json` or per-locale `registry-<locale>.json` members. A `mods/` folder is shared between runs,
+so the previous run's mod set is removed before the new jars are copied in. A locale run is checked per
+locale, as described under [What the run checks](#what-the-run-checks).
+
+## Zip export and textures
+
+An output path ending in `.zip` writes an archive instead of a bare JSON file:
+
+| Member | Meaning |
+|---|---|
+| `registry.json` | The same pretty, sorted extraction JSON a plain `.json` output writes, byte for byte. With `locale` set, one `registry-<locale>.json` per requested locale replaces it. |
+| `mapping.json` | Schema v2: `{ "schemaVersion": 2, "items": { "<namespace>:<path>": { "icon": "icons/items/...", "textures": ["textures/..."] } }, "fluids": { "<namespace>:<path>": { "tint": "#RRGGBB", "textures": ["textures/..."] } } }`. Keys are the same ids as the registry JSON; entries with no resolvable texture map to an empty list, and an item with no renderable model omits `icon`. |
+| `textures/<namespace>/<path>.png` | The raw PNGs from the loaded resource packs, stored once per texture. Item models use the item's registered model location (falling back to `models/item/<path>.json`), follow parent chains and resolved texture variables, and include the models referenced by `overrides`; fluid textures come from Forge's client fluid extensions (still, flowing and overlay). Items with no data-driven model, such as a custom renderer, map to an empty list. |
+| `icons/items/<namespace>/<path>.png` | Transparent 64×64 inventory-rendered item icons: the game's GUI item renderer draws flat sprites, 3D block models, layers and overrides with a transparent background. Items with no renderable model (such as `minecraft:air`) omit the icon and the consumer falls back to its missing-texture art. Fluid entries also carry the hex `tint` colour so raw grayscale fluid textures can be tinted by the consumer. |
+
+The mapping is the index: a consumer pulls only the texture files named for the entries it renders, rather
+than unpacking the whole archive. Entries are sorted by id and zip members by path with a fixed timestamp,
+so the same inputs produce the same archive. The local command uses the same split:
+
+```bash
+/extract ~/registry.zip   # registry.json + mapping.json + textures/
+/extract ~/registry.json  # unchanged JSON-only output
+```
 
 ## Locales and the artifact format
 
@@ -106,8 +130,11 @@ packaged `assets/<namespace>/lang/<code>.json` files, so adding a language costs
 ### Locale codes
 
 The input and the artifact use the docs site's codes; the language file is the same code lowercased.
-The eleven are `cs_CZ`, `de_DE`, `en_US`, `fr_FR`, `ja_JP`, `ko_KR`, `nl_NL`, `pt_BR`, `ru_RU`, `sv_SE`,
-`zh_CN`.
+`all` expands to the thirty site locales: `af_ZA`, `ar_SA`, `ca_ES`, `cs_CZ`, `da_DK`, `de_DE`, `el_GR`,
+`en_US`, `es_ES`, `fi_FI`, `fr_FR`, `he_IL`, `hu_HU`, `it_IT`, `ja_JP`, `ko_KR`, `nl_NL`, `no_NO`, `pl_PL`,
+`pt_BR`, `pt_PT`, `ro_RO`, `ru_RU`, `sr_SP`, `sv_SE`, `tr_TR`, `uk_UA`, `vi_VN`, `zh_CN`, `zh_TW`. Any
+other language code a loaded mod ships a lang file for is accepted too; an unresolved code produces a
+file whose entries are marked `translated: false`.
 
 | Docs | Minecraft language file |
 |---|---|
@@ -148,10 +175,12 @@ to English. Copying `extractor-registry-<locale>.json` into the docs as
 
 ### What the run checks
 
-A locale run fails when it wrote no file for a requested locale, when that file's `metadata.locale` is
-not the code that was asked for, or when it resolved zero names across all four roots — what a wrong
-language code looks like. The `en_US`-only file still has to carry the five roots, as before. The checks
-that need `jq` are skipped, with the rest of `run.sh`'s, when it is not installed.
+A locale run fails when it wrote no file for a requested locale or when that file's `metadata.locale` is
+not the code that was asked for; a locale that resolves zero names is reported as a warning rather than
+a failure because arbitrary codes are accepted. A locale `.zip` instead carries `registry-<locale>.json`
+inside the archive and is checked the same way; the suite covers this with a `fr_FR` zip run in CI. The
+`en_US`-only file still has to carry the five roots, as before. The checks that need `jq` are skipped,
+with the rest of `run.sh`'s, when it is not installed.
 
 ## Limits
 
@@ -161,3 +190,6 @@ that need `jq` are skipped, with the rest of `run.sh`'s, when it is not installe
   used, which is what a reproducibility question needs answered, but two runs a week apart can differ.
 - **A client run needs a world.** The script creates one (`extractor_registry`) and joins it, so a run is
   a few minutes of headless client, not a server-console command.
+- **Texture coverage is data-driven.** Item textures come from the item's registered model location, its
+  parent chain and `overrides` models; a custom renderer with no model JSON can still map to an empty
+  list.

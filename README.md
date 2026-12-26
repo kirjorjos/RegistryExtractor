@@ -1,7 +1,8 @@
 # Registry Extractor
 
 A Forge mod for Minecraft 1.19.2 that walks a running modpack's registries and dumps everything it can
-observe about the loaded content into a single JSON file.
+observe about the loaded content into a JSON file, or a zip with that JSON, a texture mapping and the
+textures themselves.
 
 It is a data-extraction tool for development, not a gameplay mod. Its output feeds the [Unofficial
 Integrated Dynamics Docs and Tools](https://github.com/kirjorjos/Unofficial-Integrated-Dynamics-Docs-and-Tools),
@@ -47,9 +48,20 @@ The path is a greedy string, so spaces work without quoting. A leading `~` expan
 a path that resolves to a directory gets `registry.json` appended. The result is reported in chat as
 `Wrote to: <absolute path>`. It needs a player in a world, so it cannot be run from the server console.
 
+A path ending in `.zip` writes a zip instead: `registry.json` (or one `registry-<locale>.json` per
+requested locale), `mapping.json` mapping every registry id to the art files it uses, the raw PNGs under
+`textures/<namespace>/<path>.png`, and inventory-rendered 64×64 item PNGs under
+`icons/items/<namespace>/<path>.png`. `mapping.json` uses schema v2: item entries are objects with an
+optional `icon` and a `textures` list, fluid entries are objects with a `tint` colour and a `textures` list.
+Item textures follow the item's registered model location, parent chain and model overrides; item icons
+are rendered through the game's GUI item renderer so flat sprites and 3D blocks look as they do in an
+inventory; fluid textures and tints come from Forge's client fluid extensions. Entries with no data-driven
+model, such as custom renderers or `minecraft:air`, omit the icon and may map to an empty texture list. A
+consumer can read `mapping.json` and pull only the images it needs to render.
+
 That writes the client's own language. A run that leaves `extractor-locales.txt` in the client's working
-directory instead writes one `<name>-<locale>.json` per docs locale code in it, resolving each entry's
-name from the loaded mods' packaged lang files and marking entries a mod does not translate. The dispatch
+directory instead writes one `<name>-<locale>.json` per language code in it, resolving each entry's name
+from the loaded mods' packaged lang files and marking entries a mod does not translate. The dispatch
 workflow uses this for its `locale` input; [`docs/extraction-workflow.md`](docs/extraction-workflow.md)
 documents the format.
 

@@ -18,9 +18,13 @@ on:
         required: false
         default: all
       locale:
-        description: "Locales to emit: empty keeps today's single file, all for the eleven docs locales, or comma-separated docs codes (fr_FR)."
+        description: "Locales to emit: empty keeps today's single file, all for the thirty site locales, or comma-separated language codes (fr_FR, or any code the loaded mods ship)."
         required: false
         default: ""
+      output_file:
+        description: "Extraction file in the run dir; use a .zip name to include textures, item icons and mapping.json beside the registry JSON."
+        required: false
+        default: "extractor-registry.json"
       output_path:
         description: "Path inside the target repository this run updates; it has to already exist there."
         required: false
@@ -108,7 +112,7 @@ jobs:
         env:
           MODS_EXTRA_DIR: build/extraction/mods
           SCRIPT: extract-registry.lua
-          OUTPUT_FILE: extractor-registry.json
+          OUTPUT_FILE: ${{ inputs.output_file }}
           REPORT_DIR: build/extraction/run
           LOCALES: ${{ inputs.locale }}
         run: bash tests/minecheck/run.sh
@@ -134,7 +138,9 @@ jobs:
         with:
           name: ${{ steps.artifact.outputs.name }}
           path: |
-            build/extraction/run/client/extractor-*.json
+            build/extraction/run/client/${{ inputs.output_file }}
+            build/extraction/run/client/*.json
+            build/extraction/run/client/*.zip
             build/extraction/run/client/logs/latest.log
             build/extraction/mods/mods.txt
           if-no-files-found: warn
@@ -149,7 +155,8 @@ jobs:
           OUTPUT_PATH: ${{ inputs.output_path }}
           MC: ${{ steps.mc.outputs.version }}
           LOCALES: ${{ inputs.locale }}
-          DEFAULT_SOURCE: build/extraction/run/client/extractor-registry.json
+          OUTPUT_FILE: ${{ inputs.output_file }}
+          DEFAULT_SOURCE: build/extraction/run/client/${{ inputs.output_file }}
         run: |
           set -euo pipefail
           LOCALES="$(printf '%s' "$LOCALES" | tr -d '[:space:]')"
@@ -161,7 +168,20 @@ jobs:
                   echo "::error::commit mode updates one file: set locale to a single code, or leave it empty"
                   exit 1
                   ;;
-              *) SOURCE="build/extraction/run/client/extractor-registry-${LOCALES}.json" ;;
+              *)
+                  case "$OUTPUT_FILE" in
+                      *.[zZ][iI][pP]) SOURCE="$DEFAULT_SOURCE" ;;
+                      *) SOURCE="build/extraction/run/client/${OUTPUT_FILE%.json}-${LOCALES}.json" ;;
+                  esac
+                  ;;
+          esac
+          case "$SOURCE" in
+              *.[zZ][iI][pP])
+                  case "$OUTPUT_PATH" in
+                      *.[zZ][iI][pP]) : ;;
+                      *) echo "::error::zip output requires output_path to end in .zip"; exit 1 ;;
+                  esac
+                  ;;
           esac
           : "${TOKEN:?commit mode needs the EXTRACTION_TOKEN secret: contents: write on the target repository}"
           : "${OUTPUT_PATH:?commit mode needs output_path: the file in $TARGET_REPO this run updates}"
