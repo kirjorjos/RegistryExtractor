@@ -308,7 +308,7 @@ jobs:
 
       - name: Take a place in the queue and wait for the grant
         id: take
-        uses: kirjorjos/ci/mc-mods-stonecutter/types/slot/run@mc-mods-stonecutter/v1
+        uses: kirjorjos/ci/mc-mods-stonecutter/types/slot/run@mc-mods-stonecutter/v3
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         with:
@@ -334,7 +334,7 @@ jobs:
       (needs.slot.result == 'success' ||
        github.event.pull_request.base.ref == 'main' ||
        endsWith(github.event.pull_request.base.ref, '/main'))
-    uses: kirjorjos/ci/.github/workflows/type-node-matrix.yml@mc-mods-stonecutter/v1
+    uses: kirjorjos/ci/.github/workflows/type-node-matrix.yml@mc-mods-stonecutter/v3
     with:
       checkout_ref: refs/pull/${{ github.event.pull_request.number }}/head
       compare_baselines: ${{ github.event.pull_request.base.ref }}
@@ -564,7 +564,7 @@ jobs:
           token: ${{ steps.app.outputs.token }}
 
       - name: Give the slot back
-        uses: kirjorjos/ci/mc-mods-stonecutter/types/slot/run@mc-mods-stonecutter/v1
+        uses: kirjorjos/ci/mc-mods-stonecutter/types/slot/run@mc-mods-stonecutter/v3
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         with:

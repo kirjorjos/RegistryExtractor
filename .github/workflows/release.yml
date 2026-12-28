@@ -1094,7 +1094,7 @@ jobs:
           # `release/<target>` check type per destination. A target no type names runs nothing, so
           # adding one is a product-list change rather than an edit here.
           content=""
-          for product in appimages mc-mods-version-branches mc-mods-stonecutter; do
+          for product in appimages mc-mods-stonecutter; do
             content+=$(gh api "repos/kirjorjos/ci/contents/$product/consumers.jsonl" \
               --jq .content | tr -d '\n' | base64 -d)$'\n'
           done

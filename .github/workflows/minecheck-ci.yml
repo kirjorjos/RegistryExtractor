@@ -51,4 +51,4 @@ permissions:
   issues: write
 jobs:
   dispatch:
-    uses: kirjorjos/ci/.github/workflows/dispatch.yml@mc-mods-stonecutter/v2
+    uses: kirjorjos/ci/.github/workflows/dispatch.yml@mc-mods-stonecutter/v3
