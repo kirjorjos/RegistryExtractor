@@ -1,11 +1,23 @@
 pluginManagement {
+  val minecheckVersion = providers.gradleProperty("minecheck_version").orNull ?: "8.2.0"
   repositories {
+    maven {
+      name = "MinecheckGitHubPackages"
+      url = uri("https://maven.pkg.github.com/kirjorjos/Minecheck")
+      credentials {
+        username = System.getenv("GITHUB_ACTOR") ?: System.getenv("GITHUB_USER") ?: "github-actions"
+        password = System.getenv("GITHUB_TOKEN") ?: System.getenv("GH_TOKEN")
+      }
+      content { includeGroup("net.minecheck") }
+    }
+    mavenLocal()
     maven("https://maven.kikugie.dev/releases")
     maven("https://maven.wagyourtail.xyz/releases")
     maven("https://maven.wagyourtail.xyz/snapshots")
     mavenCentral()
     gradlePluginPortal()
   }
+  plugins { id("net.minecheck") version minecheckVersion }
 }
 
 // Stonecutter and unimined pull kotlinx-serialization at incompatible versions; use one that

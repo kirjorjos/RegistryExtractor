@@ -1,6 +1,10 @@
+import java.io.File
+import net.minecheck.gradle.LaunchDescriptor
+
 plugins {
   java
   id("xyz.wagyourtail.unimined")
+  id("net.minecheck")
 }
 
 java { toolchain { languageVersion.set(JavaLanguageVersion.of(17)) } }
@@ -40,6 +44,11 @@ unimined.minecraft {
 }
 
 repositories { mavenCentral() }
+
+// The client run directory the Minecheck lifecycle task also stages into. Keeping the run task and
+// the harness on one working directory is what lets the Lua scripts' relative output paths land
+// where validateExtractorOutput reads them.
+val runClientDir = rootProject.layout.projectDirectory.dir("src/forge/mod/run/client").asFile
 
 dependencies {
   // ForgeGradle put jsr305 on the compile classpath by itself; unimined's Minecraft classpath does
@@ -101,3 +110,90 @@ tasks.register("shadowJar") {
 }
 
 tasks.named("assemble") { dependsOn(productionJar) }
+
+tasks.named<JavaExec>("runClient") { workingDir = runClientDir }
+
+private val minecheckPlaceholderRegex = Regex("\\$\\{([^}]+)}")
+
+private fun minecheckResolvePlaceholders(s: String, props: Map<String, () -> String>): String =
+  minecheckPlaceholderRegex.replace(s) { match ->
+    props[match.groupValues[1]]?.invoke() ?: match.value
+  }
+
+private fun minecheckJavaExecFields(task: JavaExec): Map<String, String> {
+  val props =
+    (task as? xyz.wagyourtail.unimined.api.runs.RunConfig)?.properties ?: emptyMap()
+  fun join(values: List<String>): String =
+    LaunchDescriptor.joinList(values.map { minecheckResolvePlaceholders(it, props) })
+  return linkedMapOf(
+    "classpath" to task.classpath.asPath,
+    "javaExecutable" to task.javaLauncher.get().executablePath.asFile.absolutePath,
+    "mainClass" to task.mainClass.get(),
+    "args" to join(task.args.orEmpty()),
+    "jvmArgs" to join(task.jvmArgs.orEmpty()),
+    "systemProperties" to
+      join(
+        task.systemProperties.map { (key, value) ->
+          "${minecheckResolvePlaceholders(key, props)}=${minecheckResolvePlaceholders(value?.toString() ?: "", props)}"
+        }
+      ),
+    "environment" to
+      LaunchDescriptor.encodeEnvironment(
+        task.environment.mapValues { (_, value) ->
+          minecheckResolvePlaceholders(value?.toString() ?: "", props)
+        }
+      ),
+    "workingDir" to (task.workingDir as File).absolutePath,
+  )
+}
+
+private fun writeMinecheckDescriptor(task: JavaExec, out: File) {
+  out.parentFile.mkdirs()
+  val sb = StringBuilder()
+  minecheckJavaExecFields(task).forEach { (key, value) ->
+    sb.append(key).append('=').append(value).append('\n')
+  }
+  out.writeText(sb.toString())
+}
+
+tasks.register("devHelperDownloadAssets") {
+  doLast {
+    val ext =
+      project.extensions.getByType(xyz.wagyourtail.unimined.api.UniminedExtension::class.java)
+        as xyz.wagyourtail.unimined.UniminedExtensionImpl
+    val mainSourceSet =
+      project.extensions
+        .getByType(org.gradle.api.tasks.SourceSetContainer::class.java)
+        .named("main")
+        .get()
+    val mc = ext.minecrafts[mainSourceSet] ?: return@doLast
+    val data =
+      mc.minecraftData as? xyz.wagyourtail.unimined.internal.minecraft.resolver.MinecraftDownloader
+        ?: return@doLast
+    val assetIndex = data.metadata.assetIndex ?: return@doLast
+    xyz.wagyourtail.unimined.internal.minecraft.resolver.AssetsDownloader.downloadAssets(
+      project,
+      assetIndex,
+    )
+  }
+}
+
+// The lifecycle plugin launches the client directly from this descriptor instead of running
+// runClient through a nested Gradle build, so this task has to write the same classpath, main class,
+// args and working directory the run task would use.
+tasks.register("devHelperClientLaunch") {
+  dependsOn(
+    tasks.named("classes"),
+    configurations.runtimeClasspath,
+    tasks.named("devHelperDownloadAssets"),
+  )
+  dependsOn(tasks.named("preRunClient"))
+  val out = layout.buildDirectory.file("minecheck/client-launch.txt")
+  outputs.file(out)
+  // The descriptor mirrors runClient's mutable classpath and arguments; always rewrite it.
+  outputs.upToDateWhen { false }
+  doLast {
+    val client = tasks.named("runClient").get() as JavaExec
+    writeMinecheckDescriptor(client, out.get().asFile)
+  }
+}

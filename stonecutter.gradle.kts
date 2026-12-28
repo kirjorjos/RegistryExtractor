@@ -1,14 +1,22 @@
 import java.io.File
+import net.minecheck.gradle.MinecheckLifecycleTest
 
 plugins {
   base
   `maven-publish`
   id("dev.kikugie.stonecutter")
+  id("net.minecheck")
 }
 
 val mcVersion: String = property("minecraft_version") as String
 val nodeName = "$mcVersion-forge"
 val nodeDir = layout.projectDirectory.dir("versions/$nodeName")
+val minecheckVersion: String = property("minecheck_version") as String
+val minecheckJarName = "MineCheck-forge-$mcVersion-$minecheckVersion-deobf.jar"
+val minecheckJarUrl =
+  "https://github.com/kirjorjos/Minecheck/releases/download/v$minecheckVersion/$minecheckJarName"
+val clientRunDir = layout.projectDirectory.dir("src/forge/mod/run/client")
+val minecheckModsDir = clientRunDir.dir("mods")
 
 // One source for the mod version: the release workflow bumps `registryextractor.version` in
 // gradle.properties, and the root and every node read it here.
@@ -87,35 +95,194 @@ subprojects {
 tasks.named("build") { dependsOn("stageJars") }
 
 // The shared `lifecycle` check runs one task per loader, named `test<Loader>All`, and uploads
-// `src/<loader>/mod/run` as that leg's artifact. The suite itself is a Minecheck checkout - it
-// drives a real client - so this task owns the build and hands the harness the deobf jar: a nested
-// `./gradlew` against *this* project would contend for the locks of the invocation that started it.
-val testForgeAll =
-  tasks.register<Exec>("test-$nodeName") {
+// `src/<loader>/mod/run` as that leg's artifact. The suite is driven by the published Minecheck
+// Gradle plugin against this module's own dev client, so the build owns the run rather than
+// shelling out to a cloned Minecheck checkout.
+val stageMinecheckScripts =
+  tasks.register<Sync>("stageMinecheckScripts") {
     group = "verification"
-    description = "Runs the Minecheck lifecycle suite against the deobf extractor jar"
-    dependsOn(":$nodeName:jar")
-
-    workingDir = projectDir
-    executable = "bash"
-    args("tests/minecheck/run.sh")
-    environment("LOADER", "forge")
-    environment("EXPECTED_VERSION", mcVersion)
-    environment(
-      "EXTRACTOR_JAR",
-      nodeDir.file("build/libs/$artifactPrefix-forge-$artifactsVersion-deobf.jar").asFile.absolutePath,
-    )
-    environment("REPORT_DIR", "src/forge/mod/run")
-    outputs.upToDateWhen { false }
+    description = "Stages the Minecheck Lua scripts with the Minecraft version substituted"
+    from(layout.projectDirectory.dir("tests/minecheck/scripts")) {
+      include("*.lua")
+      filter { line -> line.replace("__EXPECTED_VERSION__", mcVersion) }
+    }
+    into(layout.buildDirectory.dir("minecheck-scripts"))
   }
+
+val installMinecheckMod =
+  tasks.register("installMinecheckMod") {
+    group = "verification"
+    description = "Installs the pinned Minecheck release jar into the client's mods folder"
+    val modsDir = minecheckModsDir.asFile
+    doLast {
+      modsDir.mkdirs()
+      modsDir
+        .listFiles { file -> file.isFile && file.name.startsWith("MineCheck-forge-") && file.name.endsWith(".jar") }
+        ?.filter { it.name != minecheckJarName }
+        ?.forEach { it.delete() }
+      val target = File(modsDir, minecheckJarName)
+      if (!target.isFile || target.length() == 0L) {
+        logger.lifecycle("Downloading Minecheck {} from {}", minecheckVersion, minecheckJarUrl)
+        try {
+          java.net.URI(minecheckJarUrl).toURL().openStream().use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+          }
+        } catch (e: Exception) {
+          target.delete()
+          throw org.gradle.api.GradleException("Could not download $minecheckJarUrl", e)
+        }
+      }
+    }
+  }
+
+// Forge creates config/fml.toml on first launch and corrects it while its file watcher is attached,
+// which can race into a ConcurrentModificationException on a fresh run directory. Seed the file
+// first so there is nothing for the watcher to reload during correction.
+val seedForgeConfig =
+  tasks.register("seedForgeConfig") {
+    group = "verification"
+    description = "Seeds the client's Forge config before launch"
+    val fmlConfig = clientRunDir.file("config/fml.toml").asFile
+    outputs.upToDateWhen { false }
+    doLast {
+      if (fmlConfig.isFile && fmlConfig.length() > 0L) return@doLast
+      fmlConfig.parentFile.mkdirs()
+      fmlConfig.writeText(
+        """
+        # Enable forge global version checking
+        versionCheck = true
+        # does the splashscreen run
+        splashscreen = true
+        # Disables Optimized DFU client-side.
+        disableOptimizedDFU = true
+        defaultConfigPath = "defaultconfigs"
+        # max threads for parallel loading : -1 uses Runtime#availableProcessors
+        maxThreads = -1
+        """
+          .trimIndent() + "\n"
+      )
+    }
+  }
+
+val clearExtractorOutputs =
+  tasks.register("clearExtractorOutputs") {
+    group = "verification"
+    description = "Removes extraction outputs and verdicts from the previous suite run"
+    val runDir = clientRunDir.asFile
+    doLast {
+      listOf(
+          "extractor-test.json",
+          "extractor-typed.json",
+          "registry.json",
+          "extractor-spaced file.json",
+          "extractor-test.zip",
+          "extractor-locale.zip",
+          "extractor-locales.txt",
+        )
+        .forEach { File(runDir, it).delete() }
+      listOf("run-result.json", "run-result-suite.json", "run-result-locale.json").forEach {
+        File(runDir, "config/minecheck/$it").delete()
+      }
+      File(System.getProperty("user.home"), ".minecheck-extractor-home.json").delete()
+    }
+  }
+
+val minecheckScriptsDir = layout.buildDirectory.dir("minecheck-scripts").get().asFile.absolutePath
+val minecheckLaunchFile = nodeDir.file("build/minecheck/client-launch.txt")
+val minecheckResultFile = clientRunDir.file("config/minecheck/run-result.json")
+
+val testForgeSuite =
+  tasks.register<MinecheckLifecycleTest>("testForgeSuite") {
+    group = "verification"
+    description = "Runs the Registry Extractor extraction suite under Minecheck"
+    loaderTask.set(":$nodeName:runClient")
+    dependsOn(
+      ":$nodeName:devHelperClientLaunch",
+      stageMinecheckScripts,
+      installMinecheckMod,
+      seedForgeConfig,
+      clearExtractorOutputs,
+    )
+    script.set("extractor-client.lua")
+    scriptsDir.set(minecheckScriptsDir)
+    clientLaunchFile.set(minecheckLaunchFile)
+    runDir.set(clientRunDir.asFile.absolutePath)
+    resultFile.set(minecheckResultFile)
+    worldName.set("minecheck_world")
+    xvfbRun.set(true)
+    outputs.upToDateWhen { false }
+    doLast {
+      val result = minecheckResultFile.asFile
+      if (result.isFile) {
+        result.copyTo(
+          File(result.parentFile, "run-result-suite.json"),
+          overwrite = true,
+        )
+      }
+    }
+  }
+
+val testForgeLocale =
+  tasks.register<MinecheckLifecycleTest>("testForgeLocale") {
+    group = "verification"
+    description = "Runs the locale+zip extraction suite under Minecheck"
+    loaderTask.set(":$nodeName:runClient")
+    dependsOn(
+      ":$nodeName:devHelperClientLaunch",
+      stageMinecheckScripts,
+      installMinecheckMod,
+      seedForgeConfig,
+    )
+    mustRunAfter(testForgeSuite)
+    script.set("extractor-locale-client.lua")
+    scriptsDir.set(minecheckScriptsDir)
+    clientLaunchFile.set(minecheckLaunchFile)
+    runDir.set(clientRunDir.asFile.absolutePath)
+    resultFile.set(minecheckResultFile)
+    worldName.set("extractor_locale")
+    xvfbRun.set(true)
+    outputs.upToDateWhen { false }
+    val requestFile = clientRunDir.file("extractor-locales.txt").asFile
+    doFirst {
+      requestFile.parentFile.mkdirs()
+      requestFile.writeText("fr_FR\n")
+    }
+  }
+
+val afterForgeLocale =
+  tasks.register("afterForgeLocale") {
+    group = "verification"
+    description = "Records the locale verdict, restores the suite verdict and removes the locale request"
+    val configDir = File(clientRunDir.asFile, "config/minecheck")
+    doLast {
+      val result = File(configDir, "run-result.json")
+      if (result.isFile) {
+        result.copyTo(File(configDir, "run-result-locale.json"), overwrite = true)
+      }
+      val suite = File(configDir, "run-result-suite.json")
+      if (suite.isFile) {
+        suite.copyTo(result, overwrite = true)
+      }
+      File(clientRunDir.asFile, "extractor-locales.txt").delete()
+    }
+  }
+
+testForgeLocale.configure { finalizedBy(afterForgeLocale) }
 
 // A finalizer runs after the suite whether it passed or failed, which is what makes a red run still
 // print its in-game verdict and check the files it managed to write.
-testForgeAll.configure { finalizedBy("validateExtractorOutput") }
+val testForgeAll =
+  tasks.register("testForgeAll") {
+    group = "verification"
+    description = "Runs the Registry Extractor Minecheck lifecycle suite and post-run assertions"
+    dependsOn(testForgeSuite, testForgeLocale)
+    finalizedBy("validateExtractorOutput")
+  }
 
-tasks.register("testForgeAll") {
+// The shared `node-matrix` check runs `test-<node>` per node; alias it to the full Forge suite.
+tasks.register("test-$nodeName") {
   group = "verification"
-  description = "Alias for test-$nodeName"
+  description = "Runs every suite for this node through the shared node-matrix entry point"
   dependsOn(testForgeAll)
 }
 

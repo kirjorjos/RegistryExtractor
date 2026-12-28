@@ -82,7 +82,7 @@ public final class LocaleExtraction {
 	public static JsonObject forLocale(JsonObject extraction, String locale) {
 		JsonObject root = extraction.deepCopy();
 		JsonObject metadata = root.getAsJsonObject("metadata");
-		metadata.addProperty("schemaVersion", "2");
+		metadata.addProperty("schemaVersion", "3");
 		metadata.addProperty("locale", locale);
 		metadata.addProperty("minecraftLocale", minecraftCode(locale));
 		metadata.add("mods", loadedMods());

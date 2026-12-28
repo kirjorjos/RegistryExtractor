@@ -29,6 +29,16 @@ empty/fill/vaporize sounds, bucket item, vanilla translation key, tags. Flowing 
 **Entities** — name, mod, category-derived `mob`/`animal`/`player` flags, registry id, width, height, max
 health, hurt and death sounds, shearable flag, vanilla translation key, tags, and the items the entity will eat (for animals).
 
+**Recipe handlers** — a top-level `recipeHandlers` object keyed by handler type id (the recipe type id when
+the handler has one, otherwise a deterministic mod-namespace and class-derived id such as
+`commoncapabilities:vanilla_brewing_stand`). Each entry carries the sorted `blocks` that expose that
+handler through the CommonCapabilities recipe-handler capability, and the handler's sorted, deduped
+`recipes`: each record has a 0-based `id`, raw `inputs`/`outputs` (`items`/`fluids`/`energies` preserving
+stack counts, NBT tags and matcher conditions; multi-alternative slots keep all entries under
+`alternatives`), and `inputReuseable` slot-index arrays. Handlers are only read through the capability a
+Machine Reader would use, so a run without CommonCapabilities writes `recipeHandlers: {}`. A handler that
+throws or returns invalid data is skipped, with a warning in chat and the log.
+
 ## Usage
 
 **This build requires JDK 17.** `gradle.properties` pins a local JDK 17, so `./gradlew` works without any
@@ -64,6 +74,21 @@ directory instead writes one `<name>-<locale>.json` per language code in it, res
 from the loaded mods' packaged lang files and marking entries a mod does not translate. The dispatch
 workflow uses this for its `locale` input; [`docs/extraction-workflow.md`](docs/extraction-workflow.md)
 documents the format.
+
+## Testing
+
+The lifecycle suite runs in this build through the published Minecheck Gradle plugin (`minecheck_version`
+in `gradle.properties`):
+
+```bash
+export GITHUB_TOKEN="$(gh auth token)"   # resolves the plugin from GitHub Packages
+./gradlew testForgeAll
+```
+
+`testForgeAll` downloads the pinned Minecheck harness jar into the client's mods folder, runs the JSON and
+locale/zip extractions in a headless dev client under `src/forge/mod/run/client`, and finishes with
+`validateExtractorOutput` against `tests/golden/extractor-test.json`. `testForgeSuite` and `testForgeLocale`
+run the two client legs by themselves.
 
 ## License
 
