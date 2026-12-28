@@ -1,21 +1,13 @@
 {
-  "entries": [
-    {
-      "compare": "development",
-      "enqueued_at": "2026-12-28T19:21:22Z",
-      "fork": false,
-      "head_repo": "kirjorjos/RegistryExtractor",
-      "id": "e-8",
-      "kind": "pr",
-      "overtaken": 0,
-      "pr": "50",
-      "seq": 8,
-      "sha": "bcd7a17df6c136d4d6d438abf638a2f68664eb39",
-      "target": "development",
-      "tier": 0
-    }
-  ],
-  "holder": null,
+  "entries": [],
+  "holder": {
+    "granted_at": "2026-12-28T19:21:24Z",
+    "id": "e-8",
+    "kind": "pr",
+    "lease_until": "2026-12-28T20:51:24Z",
+    "pr": "50",
+    "sha": "bcd7a17df6c136d4d6d438abf638a2f68664eb39"
+  },
   "last_runs": {
     "40": {
       "at": "2026-12-23T21:14:52Z",
