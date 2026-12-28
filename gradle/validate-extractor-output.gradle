@@ -16,6 +16,7 @@
 //   -Pextractor.golden          golden extraction (default tests/golden/extractor-test.json)
 //   -Pextractor.updateGolden    rewrite the golden from this run instead of comparing
 
+import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 
 import java.security.MessageDigest
@@ -354,6 +355,7 @@ if (tasks.findByName('validateExtractorOutput') == null) {
 
             println ''
             println 'Locale zip export (extractor-locale.zip)'
+            def localeDocument = null
             def localeZipFile = produced['locale zip (extractor-locale.zip)']
             if (localeZipFile.isFile()) {
                 def zip = readZip(localeZipFile)
@@ -377,8 +379,9 @@ if (tasks.findByName('validateExtractorOutput') == null) {
                         if (localeDoc instanceof Map) {
                             def localeMetadata = localeDoc.metadata ?: [:]
                             check(localeMetadata.locale == 'fr_FR' && localeMetadata.minecraftLocale == 'fr_fr'
-                                    && localeMetadata.schemaVersion == '2',
+                                    && localeMetadata.schemaVersion == '3',
                                   'registry-fr_FR.json carries fr_FR locale metadata')
+                            localeDocument = localeDoc
                             def apple = ((localeDoc.items ?: [:]).minecraft ?: [:]).apple
                             check(apple instanceof Map && apple.translated == true && apple.name instanceof String,
                                   'registry-fr_FR.json resolved minecraft:apple in French')
@@ -401,13 +404,18 @@ if (tasks.findByName('validateExtractorOutput') == null) {
             println ''
             println 'T1 — metadata'
             def metadata = document.metadata ?: [:]
-            check(metadata.schemaVersion == '1', 'schemaVersion is "1"', "got ${metadata.schemaVersion.inspect()}")
+            check(metadata.schemaVersion == '3', 'schemaVersion is "3"', "got ${metadata.schemaVersion.inspect()}")
             check(metadata.gameVersion == expectedVersion,
                   "gameVersion is ${expectedVersion} (the version Minecheck reported)",
                   "got ${metadata.gameVersion.inspect()}")
             check(metadata.description == expectedDescription,
                   "description is the in-game command's string", "got ${metadata.description.inspect()}")
             registries.each { registry -> check(document[registry] instanceof Map, "${registry} is an object") }
+            check(document.recipeHandlers instanceof Map, 'recipeHandlers is an object')
+            if (localeDocument instanceof Map) {
+                check(localeDocument.recipeHandlers == document.recipeHandlers,
+                      'registry-fr_FR.json carries recipeHandlers unchanged')
+            }
 
             // ------------------------------------------------------------ T4: keying invariants
             println ''
@@ -444,6 +452,103 @@ if (tasks.findByName('validateExtractorOutput') == null) {
                 }
             }
             sweep('every entry carries its translationKey', untranslated)
+
+            // ------------------------------------------------------------ recipe handlers
+            println ''
+            println 'T5 — recipe handlers'
+            def handlers = document.recipeHandlers
+            if (handlers instanceof Map) {
+                def badHandlerIds = []
+                def badBlocks = []
+                def badRecipes = []
+                def badRecipeShapes = []
+                def badReuse = []
+                def duplicateRecipes = []
+                handlers.each { handlerId, handler ->
+                    if (!(handlerId instanceof String) || !handlerId.contains(':')) {
+                        badHandlerIds << handlerId.inspect()
+                    }
+                    if (!(handler instanceof Map)) {
+                        badRecipeShapes << "${handlerId}: handler is not an object"
+                        return
+                    }
+                    def blocks = handler.blocks
+                    if (!(blocks instanceof List) || blocks.isEmpty()
+                            || blocks.any { !(it instanceof String) || !it.contains(':') }) {
+                        badBlocks << "${handlerId}: blocks is not a non-empty list of ids"
+                    } else {
+                        if (blocks != blocks.toSorted()) {
+                            badBlocks << "${handlerId}: blocks are not sorted"
+                        }
+                        if (new HashSet(blocks).size() != blocks.size()) {
+                            badBlocks << "${handlerId}: duplicate blocks"
+                        }
+                    }
+                    def recipes = handler.recipes
+                    if (!(recipes instanceof List)) {
+                        badRecipeShapes << "${handlerId}: recipes is not a list"
+                        return
+                    }
+                    def seen = []
+                    recipes.eachWithIndex { recipe, index ->
+                        if (!(recipe instanceof Map)) {
+                            badRecipeShapes << "${handlerId}[${index}]: recipe is not an object"
+                            return
+                        }
+                        if (recipe.id != index) {
+                            badRecipes << "${handlerId}[${index}]: id is ${recipe.id.inspect()}"
+                        }
+                        def withoutId = new LinkedHashMap(recipe)
+                        withoutId.remove('id')
+                        def canonical = JsonOutput.toJson(withoutId)
+                        if (seen.contains(canonical)) {
+                            duplicateRecipes << "${handlerId}[${index}]"
+                        }
+                        seen << canonical
+                        ['inputs', 'outputs'].each { section ->
+                            def value = recipe[section]
+                            if (!(value instanceof Map)) {
+                                badRecipeShapes << "${handlerId}[${index}].${section} is not an object"
+                                return
+                            }
+                            ['items', 'fluids', 'energies'].each { kind ->
+                                if (!(value[kind] instanceof List)) {
+                                    badRecipeShapes << "${handlerId}[${index}].${section}.${kind} is not a list"
+                                }
+                            }
+                        }
+                        def reuse = recipe.inputReuseable
+                        if (!(reuse instanceof Map)) {
+                            badReuse << "${handlerId}[${index}].inputReuseable is not an object"
+                        } else {
+                            ['items', 'fluids', 'energies'].each { kind ->
+                                def indices = reuse[kind]
+                                def slots = ((recipe.inputs ?: [:])[kind] ?: [])
+                                if (!(indices instanceof List) || indices.any { !(it instanceof Integer) }) {
+                                    badReuse << "${handlerId}[${index}].inputReuseable.${kind} is not a list of integers"
+                                } else {
+                                    def sortedIndices = indices.toSorted()
+                                    if (indices != sortedIndices
+                                            || new HashSet(indices).size() != indices.size()
+                                            || indices.any { it < 0 || it >= slots.size() }) {
+                                        badReuse << "${handlerId}[${index}].inputReuseable.${kind} is out of order or out of range"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (seen != seen.toSorted()) {
+                        badRecipes << "${handlerId}: recipes are not sorted"
+                    }
+                }
+                sweep('handler ids are non-empty ns:path keys', badHandlerIds.unique().sort())
+                sweep('handler blocks are sorted, unique block ids', badBlocks.unique().sort())
+                sweep('recipe ids are 0..n-1 and recipes are sorted by content',
+                      (badRecipes + duplicateRecipes).unique().sort())
+                sweep('each recipe carries inputs/outputs with items, fluids and energies',
+                      badRecipeShapes.unique().sort())
+                sweep('inputReuseable lists sorted in-range slot indices', badReuse.unique().sort())
+            }
 
             [['items', 'minecraft', 'apple'], ['blocks', 'minecraft', 'stone'],
              ['fluids', 'minecraft', 'water'], ['entities', 'minecraft', 'zombie']].each { registry, namespace, path ->

@@ -78,7 +78,7 @@ needs no secret.
 ## Running it locally
 
 ```bash
-GITHUB_TOKEN="$(gh auth token)" \
+export GITHUB_TOKEN="$(gh auth token)" \
 tests/minecheck/fetch-mods.sh --select all --dest build/extraction/mods
 MODS_EXTRA_DIR=build/extraction/mods \
 SCRIPT=extract-registry.lua \
@@ -90,11 +90,13 @@ The result lands at `build/extraction/run/client/extractor-registry.json`. Set `
 `LOCALES=all`, or a comma-separated list) to write per-locale files instead; `run.sh` puts the codes in
 `extractor-locales.txt` in the client's run dir, which is what the extractor reads. JDK 17 is required. `run.sh`
 resolves the Minecheck harness itself: `MINECHECK_DIR` when set, a `../Minecheck` checkout, or a clone of
-the branch's `<version>/v<min>` tag.
+the branch's `<version>/v<min>` tag. It also builds the extractor with this tree's Gradle build, which
+resolves the Minecheck Gradle plugin from GitHub Packages, so keep `GITHUB_TOKEN` exported for the run as
+well as the mod fetch. The suite itself is `./gradlew testForgeAll` in this build; see the README.
 
 `run.sh` also checks the result, so a client that exits cleanly without writing the file still fails: the
-file has to exist and, when `jq` is available, carry the `metadata`/`items`/`blocks`/`fluids`/`entities`
-roots. A `.zip` run is checked for schema-v2 `mapping.json`, mapped textures, 64×64 item icons and PNG
+file has to exist and, when `jq` is available, carry the `metadata`/`items`/`blocks`/`fluids`/`entities`/
+`recipeHandlers` roots. A `.zip` run is checked for schema-v2 `mapping.json`, mapped textures, 64×64 item icons and PNG
 signatures, and for its `registry.json` or per-locale `registry-<locale>.json` members. A `mods/` folder is shared between runs,
 so the previous run's mod set is removed before the new jars are copied in. A locale run is checked per
 locale, as described under [What the run checks](#what-the-run-checks).
@@ -121,9 +123,9 @@ so the same inputs produce the same archive. The local command uses the same spl
 
 ## Locales and the artifact format
 
-With `locale` empty, a run is the suite's: one `extractor-registry.json` with `schemaVersion` `"1"`,
+With `locale` empty, a run is the suite's: one `extractor-registry.json` with `schemaVersion` `"3"`,
 the shape the golden pins, named after the client's own language and carrying no locale metadata. Asking
-for locales writes one file per locale instead, with `schemaVersion` `"2"`: the extraction runs once and
+for locales writes one file per locale instead, with `schemaVersion` `"3"` as well: the extraction runs once and
 each locale is resolved from the `translationKey` every entry already carries and the loaded mods'
 packaged `assets/<namespace>/lang/<code>.json` files, so adding a language costs no second client boot.
 
@@ -157,7 +159,8 @@ never has to guess which convention it is reading.
 | `minecraftLocale` | The language file code (`fr_fr`) the names came from. |
 | `mods` | `[{id, name, version}]` for every loaded mod, sorted by id: the builds that produced the file, carried inside it. |
 
-The roots are the same four objects keyed by namespace and then path. Per entry:
+The roots are the same four namespace-keyed objects (`items`, `blocks`, `fluids`, `entities`), plus the
+locale-independent `recipeHandlers` root copied unchanged from the plain extraction. Per entry:
 
 | Field | Meaning |
 |---|---|
@@ -179,8 +182,24 @@ A locale run fails when it wrote no file for a requested locale or when that fil
 not the code that was asked for; a locale that resolves zero names is reported as a warning rather than
 a failure because arbitrary codes are accepted. A locale `.zip` instead carries `registry-<locale>.json`
 inside the archive and is checked the same way; the suite covers this with a `fr_FR` zip run in CI. The
-`en_US`-only file still has to carry the five roots, as before. The checks that need `jq` are skipped,
+`en_US`-only file still has to carry all six roots, as before. The checks that need `jq` are skipped,
 with the rest of `run.sh`'s, when it is not installed.
+
+## Recipe handlers
+
+Schema v3 always includes a top-level `recipeHandlers` object, even when it is `{}`. Handlers are found by
+querying the CommonCapabilities recipe-handler capability on loaded blocks and block entities — the same
+path a Machine Reader uses — so a vanilla run (no CommonCapabilities) writes an empty object and a run
+with the Integrated mods exports their handlers. Keys are recipe type registry ids (`minecraft:crafting`,
+`integrateddynamics:squeezer`, …) for recipe-type handlers, or a deterministic namespace/class-derived
+fallback such as `commoncapabilities:vanilla_brewing_stand`. Each entry has a sorted `blocks` list and a
+sorted, deduped `recipes` list. A recipe has a 0-based `id`, `inputs`/`outputs` objects with `items`,
+`fluids` and `energies` arrays, and an `inputReuseable` object of reusable input slot indices. Item and
+fluid entries keep `id`, `count`/`amount`, NBT under `tag` and matcher `condition`; slots with several
+alternatives keep all of them in an `alternatives` array (tag-based slots may also carry `keys` and
+`quantity`). A handler that throws or returns invalid data is skipped and reported as a warning in chat
+and the log; the rest of the extraction still succeeds. Per-locale files pass this root through
+automatically, with no translated fields inserted.
 
 ## Limits
 

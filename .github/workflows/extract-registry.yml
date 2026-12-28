@@ -110,6 +110,7 @@ jobs:
 
       - name: Run the extraction
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           MODS_EXTRA_DIR: build/extraction/mods
           SCRIPT: extract-registry.lua
           OUTPUT_FILE: ${{ inputs.output_file }}

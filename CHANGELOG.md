@@ -1,5 +1,13 @@
 # Changelog
 
+## Added
+- `recipeHandlers` in extraction JSON: handlers discovered through the CommonCapabilities recipe-handler capability, with sorted block lists and sorted, deduped recipes carrying raw ingredients and reusable slot indices. Handlers that fail are skipped and warned in chat.
+
+## Changed
+- Extraction schema is now v3 for plain, locale and zip outputs; locale files pass `recipeHandlers` through unchanged.
+- Validator, Minecheck assertions, docs and the golden were updated for schema v3 and `recipeHandlers`.
+- The Forge lifecycle suite now runs through the published Minecheck Gradle plugin (`minecheck_version` pinned to 8.2.0), using the namespaced `minecheck.client` Lua API and a refreshed Forge 43.5.0 golden.
+
 <!--
 Pending release notes. Write the entries for the *next* release below this comment.
 
@@ -19,7 +27,3 @@ Suggested shape, delete what you do not use:
 ## Fixed
 -
 -->
-
-## Added
-- Zip exports now write mapping schema v2, with pre-rendered 64×64 inventory item icons and fluid tint colours alongside raw textures.
-- The extraction workflow accepts arbitrary locale codes, including the 30 docs-site locales.

@@ -65,6 +65,12 @@ public class JSONWriter {
 		return gson.toJson(sortMembers(json));
 	}
 
+	/** Compact member-sorted JSON used to order and dedupe recipe records. */
+	public static String canonicalJson(JsonElement json) {
+		Gson gson = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
+		return gson.toJson(sortMembers(json));
+	}
+
 	public static String write(Path resolved, JsonObject json) throws IOException {
 
 		Gson gson = new GsonBuilder().setPrettyPrinting().serializeNulls().create();

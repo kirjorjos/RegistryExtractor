@@ -5,6 +5,7 @@ import net.minecraft.network.chat.Component;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,12 +44,12 @@ public class ExtractCommand {
 	}
 
 	/** One walk of the loaded registries, in the client's current language. */
-	private static JsonObject extract(Entity player) {
+	private static JsonObject extract(Entity player, List<String> warnings) {
 		JsonObject root = new JsonObject();
 
 		// Create the "metadata" object
 		JsonObject metadata = new JsonObject();
-		metadata.addProperty("schemaVersion", "1");
+		metadata.addProperty("schemaVersion", "3");
 		metadata.addProperty("gameVersion", gameVersion());
 		metadata.addProperty("description", DESCRIPTION);
 
@@ -58,6 +59,7 @@ public class ExtractCommand {
 		root.add("blocks", ExtractBlocks.extractBlocks(player));
 		root.add("fluids", ExtractFluids.extractFluids());
 		root.add("entities", ExtractEntities.extractEntities(player));
+		root.add("recipeHandlers", ExtractRecipeHandlers.extractRecipeHandlers(player, warnings));
 		return root;
 	}
 
@@ -125,10 +127,20 @@ public class ExtractCommand {
 				Commands.literal("extract")
 						.then(
 								Commands.argument("args", StringArgumentType.greedyString())
-										.executes(context -> write(
-												context.getSource(),
-												StringArgumentType.getString(context, "args"),
-												extract(context.getSource().getEntityOrException())))
+										.executes(context -> {
+											List<String> warnings = new ArrayList<>();
+											JsonObject root = extract(
+													context.getSource().getEntityOrException(), warnings);
+											int result = write(
+													context.getSource(),
+													StringArgumentType.getString(context, "args"),
+													root);
+											for (String warning : warnings) {
+												context.getSource().sendSuccess(
+														Component.literal("Warning: " + warning), false);
+											}
+											return result;
+										})
 						)
 						.executes(context -> {
 							context.getSource().sendFailure(
