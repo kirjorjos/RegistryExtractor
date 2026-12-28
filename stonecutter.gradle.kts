@@ -135,6 +135,35 @@ val installMinecheckMod =
     }
   }
 
+// Forge creates config/fml.toml on first launch and corrects it while its file watcher is attached,
+// which can race into a ConcurrentModificationException on a fresh run directory. Seed the file
+// first so there is nothing for the watcher to reload during correction.
+val seedForgeConfig =
+  tasks.register("seedForgeConfig") {
+    group = "verification"
+    description = "Seeds the client's Forge config before launch"
+    val fmlConfig = clientRunDir.file("config/fml.toml").asFile
+    outputs.upToDateWhen { false }
+    doLast {
+      if (fmlConfig.isFile && fmlConfig.length() > 0L) return@doLast
+      fmlConfig.parentFile.mkdirs()
+      fmlConfig.writeText(
+        """
+        # Enable forge global version checking
+        versionCheck = true
+        # does the splashscreen run
+        splashscreen = true
+        # Disables Optimized DFU client-side.
+        disableOptimizedDFU = true
+        defaultConfigPath = "defaultconfigs"
+        # max threads for parallel loading : -1 uses Runtime#availableProcessors
+        maxThreads = -1
+        """
+          .trimIndent() + "\n"
+      )
+    }
+  }
+
 val clearExtractorOutputs =
   tasks.register("clearExtractorOutputs") {
     group = "verification"
@@ -171,6 +200,7 @@ val testForgeSuite =
       ":$nodeName:devHelperClientLaunch",
       stageMinecheckScripts,
       installMinecheckMod,
+      seedForgeConfig,
       clearExtractorOutputs,
     )
     script.set("extractor-client.lua")
@@ -197,7 +227,12 @@ val testForgeLocale =
     group = "verification"
     description = "Runs the locale+zip extraction suite under Minecheck"
     loaderTask.set(":$nodeName:runClient")
-    dependsOn(":$nodeName:devHelperClientLaunch", stageMinecheckScripts, installMinecheckMod)
+    dependsOn(
+      ":$nodeName:devHelperClientLaunch",
+      stageMinecheckScripts,
+      installMinecheckMod,
+      seedForgeConfig,
+    )
     mustRunAfter(testForgeSuite)
     script.set("extractor-locale-client.lua")
     scriptsDir.set(minecheckScriptsDir)
