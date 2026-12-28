@@ -371,11 +371,15 @@ try:
                 document = json.loads(archive.read(name))
             except Exception as exc:
                 fail(f"{output}: {name} is not valid JSON: {exc}")
-            if not all(key in document for key in ("metadata", "items", "blocks", "fluids", "entities")):
+            if not all(key in document for key in ("metadata", "items", "blocks", "fluids", "entities", "recipeHandlers")):
                 fail(f"{output}: {name} is not a registry extraction (a root registry is missing)")
+            if not isinstance(document.get("recipeHandlers"), dict):
+                fail(f"{output}: {name} recipeHandlers is not an object")
+            metadata = document.get("metadata") or {}
+            if metadata.get("schemaVersion") != "3":
+                fail(f"{output}: {name} is not schemaVersion 3")
             if code is not None:
-                metadata = document.get("metadata") or {}
-                if metadata.get("locale") != code or metadata.get("minecraftLocale") != code.lower() or metadata.get("schemaVersion") != "2":
+                if metadata.get("locale") != code or metadata.get("minecraftLocale") != code.lower():
                     fail(f"{output}: {name} is not a {code} extraction (roots, metadata.locale, schemaVersion)")
                 counts = [0, 0]
                 def walk(node):
@@ -411,10 +415,11 @@ PY
             fi
             command -v jq > /dev/null || continue
             if ! jq -e --arg locale "$code" '
-                    has("metadata") and has("items") and has("blocks") and has("fluids") and has("entities")
+                    has("metadata") and has("items") and has("blocks") and has("fluids") and has("entities") and has("recipeHandlers")
+                    and (.recipeHandlers | type == "object")
                     and (.metadata.locale == $locale)
                     and (.metadata.minecraftLocale == ($locale | ascii_downcase))
-                    and (.metadata.schemaVersion == "2")
+                    and (.metadata.schemaVersion == "3")
                 ' "$file" > /dev/null 2>&1; then
                 echo "error: $(basename "$file") is not a $code extraction (roots, metadata.locale, schemaVersion)" >&2
                 if [ "$status" -eq 0 ]; then status=1; fi
@@ -432,7 +437,7 @@ PY
         echo "error: the run wrote no $OUTPUT_FILE in $RUN_DIR" >&2
         if [ "$status" -eq 0 ]; then status=1; fi
     elif command -v jq > /dev/null \
-            && ! jq -e 'has("metadata") and has("items") and has("blocks") and has("fluids") and has("entities")' \
+            && ! jq -e 'has("metadata") and has("items") and has("blocks") and has("fluids") and has("entities") and has("recipeHandlers") and (.recipeHandlers | type == "object") and (.metadata.schemaVersion == "3")' \
                 "$RUN_DIR/$OUTPUT_FILE" > /dev/null 2>&1; then
         echo "error: $OUTPUT_FILE is not a registry extraction (a root registry is missing)" >&2
         if [ "$status" -eq 0 ]; then status=1; fi
