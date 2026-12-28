@@ -155,6 +155,55 @@ jobs:
           fi
           echo "Every issue this branch closes carries a release label."
 
+      # The release aborts when CHANGELOG.md has no pending release notes left (it clears the file
+      # on development after each publish), so a development pull request that forgets to add an
+      # entry would only surface at release time. Require the file in the diff and pending notes
+      # after its header comment before the matrix starts.
+      - name: Require pending release notes in CHANGELOG.md
+        env:
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          if [[ "$BASE" != 'development' ]]; then
+            echo "$BASE is not development; the changelog gate does not apply."
+            exit 0
+          fi
+          changed="$(gh api "repos/$REPO/pulls/$NUMBER/files" --paginate | jq -r '.[].filename')"
+          if ! grep -qxF 'CHANGELOG.md' <<<"$changed"; then
+            echo "::error::CHANGELOG.md was not modified. The changelog policy requires every pull request into development to add or update pending release notes in CHANGELOG.md; a release aborts when CHANGELOG.md has no pending release notes."
+            exit 1
+          fi
+          pending="$(gh api "repos/$REPO/contents/CHANGELOG.md?ref=$HEAD_SHA" \
+            -H "Accept: application/vnd.github.raw" | awk '
+            BEGIN { in_comment = 0; pending = 0 }
+            {
+              line = $0
+              sub(/^[ \t]+/, "", line)
+              sub(/[ \t]+$/, "", line)
+              if (in_comment) {
+                if (index(line, "-->") > 0) in_comment = 0
+                next
+              }
+              if (line == "") next
+              if (substr(line, 1, 4) == "<!--") {
+                if (index(line, "-->") == 0) in_comment = 1
+                next
+              }
+              if (substr(line, 1, 2) == "# ") next
+              pending = 1
+              exit
+            }
+            END { if (pending) print "yes" }
+          ')"
+          if [[ -z "$pending" ]]; then
+            echo "::error::CHANGELOG.md has no pending release notes after its header comment. The changelog policy requires every pull request into development to add or update pending release notes (under ## Added, ## Changed or ## Fixed) in CHANGELOG.md; a release aborts when CHANGELOG.md has no pending release notes."
+            exit 1
+          fi
+          echo "CHANGELOG.md carries pending release notes."
+
       - name: Mint an app token
         id: app
         uses: actions/create-github-app-token@v2
