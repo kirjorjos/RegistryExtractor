@@ -25,6 +25,9 @@ on:
 
 permissions:
   contents: read
+  # The node matrix and the baseline sync both configure the Gradle build, which resolves the
+  # shared net.minecheck plugin from GitHub Packages.
+  packages: read
   pull-requests: write
   issues: write
 
@@ -360,6 +363,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      packages: read
     steps:
       - name: Download the mismatch manifest
         id: manifest
@@ -479,6 +483,8 @@ jobs:
         if: steps.plan.outputs.any == 'true'
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           ./gradlew syncScreenshotBaselines --no-daemon --console=plain \

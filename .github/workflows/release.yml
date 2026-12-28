@@ -796,6 +796,7 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
+      packages: read
     strategy:
       # One red node is a red release, but the rest of the matrix still has to report: a cancelled
       # sibling hides whether another node's jar was going to be missing too.
@@ -862,6 +863,8 @@ jobs:
         env:
           NODE: ${{ matrix.node }}
           MC: ${{ matrix.mc }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           gradle_with_retries() {
             # pipefail so the function reads Gradle's status and not `tee`'s.
