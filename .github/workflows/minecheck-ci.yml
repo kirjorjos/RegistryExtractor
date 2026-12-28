@@ -44,6 +44,8 @@ on:
     types: [created]
 permissions:
   contents: read
+  # Gradle jobs resolve the shared net.minecheck plugin from GitHub Packages.
+  packages: read
   pull-requests: write
   checks: write
   issues: write
