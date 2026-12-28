@@ -279,6 +279,13 @@ val testForgeAll =
     finalizedBy("validateExtractorOutput")
   }
 
+// The shared `node-matrix` check runs `test-<node>` per node; alias it to the full Forge suite.
+tasks.register("test-$nodeName") {
+  group = "verification"
+  description = "Runs every suite for this node through the shared node-matrix entry point"
+  dependsOn(testForgeAll)
+}
+
 publishing {
   publications {
     create<MavenPublication>("mavenJava") {
